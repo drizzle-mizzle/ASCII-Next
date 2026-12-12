@@ -87,9 +87,7 @@ FONT_PRESETS: dict[str, FontPreset] = {
 _GENERIC_FAMILIES = {"sans-serif", "serif", "monospace"}
 
 
-def resolve_installed_family(
-    preset: FontPreset, installed_families: Iterable[str]
-) -> str | None:
+def resolve_installed_family(preset: FontPreset, installed_families: Iterable[str]) -> str | None:
     """Choose an actual installed family, ignoring CSS-like generic names."""
     families = {family.casefold(): family for family in installed_families}
     return next(
@@ -102,9 +100,7 @@ def resolve_installed_family(
     )
 
 
-def resolve_font_family(
-    preset: FontPreset, installed_families: Iterable[str] | None = None
-) -> str:
+def resolve_font_family(preset: FontPreset, installed_families: Iterable[str] | None = None) -> str:
     """Resolve the first available web-stack family or a real Qt system font."""
     installed = QFontDatabase.families() if installed_families is None else installed_families
     family = resolve_installed_family(preset, installed)

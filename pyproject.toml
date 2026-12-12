@@ -15,7 +15,12 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "pyinstaller>=6.13"]
+dev = [
+    "pre-commit==4.7.0",
+    "pyinstaller>=6.13",
+    "pytest>=8",
+    "ruff==0.17.7",
+]
 
 [project.scripts]
 ascii-live = "ascii_live.app:main"
@@ -33,3 +38,42 @@ ascii_live = ["assets/*.png"]
 pythonpath = ["src"]
 testpaths = ["tests"]
 addopts = "-q"
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+src = ["src"]
+extend-include = ["*.spec"]
+
+[tool.ruff.lint]
+select = [
+    "B",   # типичные ошибки и проблемные конструкции
+    "C4",  # понятные и эффективные comprehensions
+    "E4",  # корректные import-инструкции
+    "E7",  # корректные statements
+    "E9",  # синтаксические и критические ошибки
+    "F",   # ошибки Pyflakes
+    "I",   # порядок импортов
+    "RUF", # специфичные проверки Ruff
+    "SIM", # упрощение читаемости кода
+    "UP",  # современный синтаксис Python
+    "W",   # предупреждения pycodestyle
+]
+ignore = [
+    "RUF001", # кириллица и типографские символы допустимы в строках
+    "RUF002", # кириллица и типографские символы допустимы в docstring
+    "RUF003", # кириллица и типографские символы допустимы в комментариях
+    "UP042",  # сохраняем поведение str, Enum при сериализации настроек
+]
+
+[tool.ruff.lint.per-file-ignores]
+"ascii_live.spec" = ["F821"] # имена предоставляет PyInstaller во время сборки
+
+[tool.ruff.lint.isort]
+known-first-party = ["ascii_live"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+line-ending = "lf"
+docstring-code-format = true

@@ -69,9 +69,7 @@ class RenderController(QObject):
         self._generation += 1
         self._pending = None
 
-    def request(
-        self, image: Image.Image, settings: RenderSettings, cell_aspect: float
-    ) -> None:
+    def request(self, image: Image.Image, settings: RenderSettings, cell_aspect: float) -> None:
         if self._shutting_down:
             return
         self._generation += 1

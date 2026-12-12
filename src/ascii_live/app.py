@@ -6,7 +6,6 @@ from importlib.resources import as_file, files
 from PySide6.QtGui import QColor, QIcon, QPalette
 from PySide6.QtWidgets import QApplication
 
-
 _STYLE = """
 QWidget { font-size: 13px; }
 QMainWindow, QScrollArea, QWidget#leftPanel { background: #17191f; }

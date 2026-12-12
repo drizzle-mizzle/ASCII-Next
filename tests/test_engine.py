@@ -163,9 +163,7 @@ def test_local_contrast_expands_low_contrast_details() -> None:
 
 def test_posterization_limits_tone_levels() -> None:
     image = gradient_image(128, 64)
-    preview = render_processed_preview(
-        image, neutral_preview_settings(posterize_levels=4)
-    )
+    preview = render_processed_preview(image, neutral_preview_settings(posterize_levels=4))
     assert set(np.unique(np.asarray(preview))) <= {0, 85, 170, 255}
 
 

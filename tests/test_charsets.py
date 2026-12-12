@@ -6,12 +6,11 @@ from PIL import Image
 from PySide6.QtCore import QSettings
 
 from ascii_live.charsets import CHARSET_PRESETS
+from ascii_live.engine import render_ascii
 from ascii_live.exporters import export_text
 from ascii_live.main_window import MainWindow
 from ascii_live.models import RenderSettings
 from ascii_live.presets import PRESETS
-from ascii_live.engine import render_ascii
-
 
 BRAILLE = CHARSET_PRESETS["braille"][1]
 
@@ -71,9 +70,7 @@ def test_charset_preset_ui_and_custom_sync(app, tmp_path) -> None:
     try:
         window.show()
         wait_for_result(app, window)
-        window.charset_preset_combo.setCurrentIndex(
-            window.charset_preset_combo.findData("braille")
-        )
+        window.charset_preset_combo.setCurrentIndex(window.charset_preset_combo.findData("braille"))
         wait_for_result(app, window)
 
         assert window.charset_edit.text() == BRAILLE

@@ -5,7 +5,6 @@ import subprocess
 import time
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[1]
 EXECUTABLE = ROOT / "dist" / "ASCII-Live.exe"
 EXPECTED_TITLE = "Пейзаж с луной — ASCII Live"

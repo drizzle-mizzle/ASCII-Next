@@ -61,11 +61,7 @@ from .models import (
 from .presets import PRESETS
 from .workers import RenderController
 
-
-_IMAGE_FILTER = (
-    "Изображения (*.png *.jpg *.jpeg *.bmp *.webp *.tif *.tiff *.gif);;"
-    "Все файлы (*)"
-)
+_IMAGE_FILTER = "Изображения (*.png *.jpg *.jpeg *.bmp *.webp *.tif *.tiff *.gif);;Все файлы (*)"
 
 
 class MainWindow(QMainWindow):
@@ -213,9 +209,7 @@ class MainWindow(QMainWindow):
 
         format_group = QGroupBox("Символы и шрифт")
         format_form = self._make_form(format_group)
-        self.columns_field = SliderField(
-            20, 400, 5, 120, decimals=0, scale=1.0
-        )
+        self.columns_field = SliderField(20, 400, 5, 120, decimals=0, scale=1.0)
         format_form.addRow("Ширина", self.columns_field)
 
         self.font_preset_combo = QComboBox()
@@ -238,8 +232,7 @@ class MainWindow(QMainWindow):
         format_form.addRow("Размер", self.font_size)
 
         self.font_notice_label = QLabel(
-            "Пропорциональный шрифт: колонки могут быть неровными, "
-            "сетка приблизительна."
+            "Пропорциональный шрифт: колонки могут быть неровными, сетка приблизительна."
         )
         self.font_notice_label.setObjectName("fontNoticeLabel")
         self.font_notice_label.setAccessibleName("Предупреждение о шрифте")
@@ -299,9 +292,7 @@ class MainWindow(QMainWindow):
         tone_form.addRow("Постеризация", self.posterize_combo)
         self.autocontrast_checkbox = QCheckBox("Автоконтраст")
         tone_form.addRow("", self.autocontrast_checkbox)
-        self.cutoff_field = SliderField(
-            0.0, 10.0, 0.5, 1.0, decimals=1, suffix=" %"
-        )
+        self.cutoff_field = SliderField(0.0, 10.0, 0.5, 1.0, decimals=1, suffix=" %")
         tone_form.addRow("Отсечение", self.cutoff_field)
         self.invert_checkbox = QCheckBox("Инвертировать яркость")
         tone_form.addRow("", self.invert_checkbox)
@@ -310,9 +301,7 @@ class MainWindow(QMainWindow):
         self.dither_group = QGroupBox("Дизеринг")
         dither_form = self._make_form(self.dither_group)
         self.dither_method_combo = QComboBox()
-        self.dither_method_combo.addItem(
-            "Floyd–Steinberg", DitherMethod.FLOYD_STEINBERG.value
-        )
+        self.dither_method_combo.addItem("Floyd–Steinberg", DitherMethod.FLOYD_STEINBERG.value)
         self.dither_method_combo.addItem("Bayer 8×8", DitherMethod.ORDERED.value)
         dither_form.addRow("Метод", self.dither_method_combo)
         self.dither_strength_field = SliderField(0.0, 1.5, 0.05, 0.75)
@@ -401,9 +390,7 @@ class MainWindow(QMainWindow):
         self.ascii_view.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
         self.ascii_view.setPlaceholderText("Здесь появится ASCII-изображение")
         self.ascii_view.setMinimumHeight(220)
-        self.ascii_view.setSizePolicy(
-            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding
-        )
+        self.ascii_view.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         ascii_layout.addWidget(self.ascii_view, 1)
         self.right_splitter.addWidget(ascii_panel)
         self.right_splitter.setSizes([420, 430])
@@ -438,22 +425,16 @@ class MainWindow(QMainWindow):
         ):
             field.valueChanged.connect(self._on_parameter_changed)
 
-        self.dither_method_combo.currentIndexChanged.connect(
-            self._dither_parameter_changed
-        )
+        self.dither_method_combo.currentIndexChanged.connect(self._dither_parameter_changed)
         self.dither_strength_field.valueChanged.connect(self._dither_parameter_changed)
         self.edge_strength_field.valueChanged.connect(self._edge_parameter_changed)
         self.edge_threshold_field.valueChanged.connect(self._edge_parameter_changed)
         self.dither_group.setToolTip(
             "Изменение параметра автоматически выбирает алгоритм «Дизеринг»"
         )
-        self.edge_group.setToolTip(
-            "Изменение параметра автоматически выбирает алгоритм «Контуры»"
-        )
+        self.edge_group.setToolTip("Изменение параметра автоматически выбирает алгоритм «Контуры»")
 
-        self.charset_preset_combo.currentIndexChanged.connect(
-            self._charset_preset_selected
-        )
+        self.charset_preset_combo.currentIndexChanged.connect(self._charset_preset_selected)
         self.charset_edit.textChanged.connect(self._on_charset_changed)
         self.autocontrast_checkbox.toggled.connect(self._on_parameter_changed)
         self.invert_checkbox.toggled.connect(self._on_parameter_changed)
@@ -474,8 +455,7 @@ class MainWindow(QMainWindow):
     def _font_preset_matches(self, key: str | None, family: str) -> bool:
         return (
             key in FONT_PRESETS
-            and resolve_font(FONT_PRESETS[key]).family().casefold()
-            == family.casefold()
+            and resolve_font(FONT_PRESETS[key]).family().casefold() == family.casefold()
         )
 
     def _sync_font_preset(self, preferred_key: str | None = None) -> None:
@@ -492,13 +472,9 @@ class MainWindow(QMainWindow):
         self.font_preset_combo.blockSignals(False)
         if key in FONT_PRESETS:
             preset = FONT_PRESETS[key]
-            self.font_preset_combo.setToolTip(
-                f"{preset.description}\nИспользуется: {family}"
-            )
+            self.font_preset_combo.setToolTip(f"{preset.description}\nИспользуется: {family}")
         else:
-            self.font_preset_combo.setToolTip(
-                "Выбрано отдельное установленное семейство шрифта"
-            )
+            self.font_preset_combo.setToolTip("Выбрано отдельное установленное семейство шрифта")
 
     def _font_preset_selected(self) -> None:
         if self._loading_controls:
@@ -710,9 +686,7 @@ class MainWindow(QMainWindow):
             image = self._render_source()
             settings = self._current_settings()
             settings.validate()
-            columns, rows = calculate_grid(
-                image.size, settings.columns, self._cell_aspect()
-            )
+            columns, rows = calculate_grid(image.size, settings.columns, self._cell_aspect())
         except ValueError as error:
             self._on_render_error(str(error))
             return
@@ -749,8 +723,7 @@ class MainWindow(QMainWindow):
         else:
             self.image_view.set_processed_image(None)
         self.result_label.setText(
-            f"{result.art.columns} × {result.art.rows} символов · "
-            f"{result.elapsed_ms:.1f} мс"
+            f"{result.art.columns} × {result.art.rows} символов · {result.elapsed_ms:.1f} мс"
         )
         self.statusBar().showMessage("Готово", 2500)
         self._update_export_actions()
@@ -863,9 +836,7 @@ class MainWindow(QMainWindow):
         self.image_view.actual_size()
 
     def dragEnterEvent(self, event: QDragEnterEvent) -> None:
-        if event.mimeData().hasUrls() and any(
-            url.isLocalFile() for url in event.mimeData().urls()
-        ):
+        if event.mimeData().hasUrls() and any(url.isLocalFile() for url in event.mimeData().urls()):
             event.acceptProposedAction()
         else:
             super().dragEnterEvent(event)
@@ -891,15 +862,11 @@ class MainWindow(QMainWindow):
         if font_family:
             self.font_combo.setCurrentFont(QFont(font_family))
         self.font_size.setValue(self._qsettings.value("font_size", 11, type=int))
-        self.grid_checkbox.setChecked(
-            self._qsettings.value("grid_visible", True, type=bool)
-        )
+        self.grid_checkbox.setChecked(self._qsettings.value("grid_visible", True, type=bool))
         self.processed_checkbox.setChecked(
             self._qsettings.value("preview_processed", True, type=bool)
         )
-        self._last_directory = self._qsettings.value(
-            "last_directory", str(Path.home()), type=str
-        )
+        self._last_directory = self._qsettings.value("last_directory", str(Path.home()), type=str)
         font_preset = self._qsettings.value("font_preset", "", type=str)
         self._sync_font_preset(font_preset or None)
         self._update_ascii_font()
@@ -925,9 +892,7 @@ class MainWindow(QMainWindow):
         self._qsettings.setValue("font_preset", self.font_preset_combo.currentData())
         self._qsettings.setValue("font_size", self.font_size.value())
         self._qsettings.setValue("grid_visible", self.grid_checkbox.isChecked())
-        self._qsettings.setValue(
-            "preview_processed", self.processed_checkbox.isChecked()
-        )
+        self._qsettings.setValue("preview_processed", self.processed_checkbox.isChecked())
         self._qsettings.setValue("last_directory", self._last_directory)
         self._qsettings.setValue("geometry", self.saveGeometry())
         self._qsettings.setValue("main_splitter", self.main_splitter.saveState())

@@ -24,9 +24,7 @@ def test_png_export_creates_readable_image(app, tmp_path) -> None:
     assert image.height() > 2
 
 
-def test_png_export_fits_the_widest_proportional_text_line(
-    app, tmp_path, font_families
-) -> None:
+def test_png_export_fits_the_widest_proportional_text_line(app, tmp_path, font_families) -> None:
     from PySide6.QtGui import QFontMetrics
 
     from ascii_live.fonts import FONT_PRESETS, resolve_font

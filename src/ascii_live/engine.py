@@ -9,7 +9,6 @@ from PIL import Image
 
 from .models import Algorithm, AsciiArt, DitherMethod, RenderSettings, Resampling
 
-
 _RESAMPLING = {
     Resampling.AREA: cv2.INTER_AREA,
     Resampling.LANCZOS: cv2.INTER_LANCZOS4,
@@ -100,9 +99,7 @@ def _quantize(tone: np.ndarray, levels: int) -> np.ndarray:
 def _ordered_dither(tone: np.ndarray, levels: int, strength: float) -> np.ndarray:
     matrix = np.array([[0, 2], [3, 1]], dtype=np.float32)
     while matrix.shape[0] < 8:
-        matrix = np.block(
-            [[4 * matrix, 4 * matrix + 2], [4 * matrix + 3, 4 * matrix + 1]]
-        )
+        matrix = np.block([[4 * matrix, 4 * matrix + 2], [4 * matrix + 3, 4 * matrix + 1]])
     thresholds = (matrix + 0.5) / matrix.size - 0.5
     tiled = np.tile(thresholds, (math.ceil(tone.shape[0] / 8), math.ceil(tone.shape[1] / 8)))
     tiled = tiled[: tone.shape[0], : tone.shape[1]]
@@ -144,9 +141,7 @@ def _floyd_steinberg(tone: np.ndarray, levels: int, strength: float) -> np.ndarr
     return result
 
 
-def _structural_characters(
-    tone: np.ndarray, charset: str, settings: RenderSettings
-) -> np.ndarray:
+def _structural_characters(tone: np.ndarray, charset: str, settings: RenderSettings) -> np.ndarray:
     characters = np.asarray(list(charset), dtype="<U1")
     result = characters[_quantize(tone, len(charset))]
     if settings.edge_strength <= 0:
@@ -168,9 +163,7 @@ def _structural_characters(
     return result
 
 
-def render_ascii(
-    image: Image.Image, settings: RenderSettings, cell_aspect: float
-) -> AsciiArt:
+def render_ascii(image: Image.Image, settings: RenderSettings, cell_aspect: float) -> AsciiArt:
     """Convert a Pillow image to ASCII without depending on Qt."""
     settings.validate()
     _, rows = calculate_grid(image.size, settings.columns, cell_aspect)
@@ -186,9 +179,7 @@ def render_ascii(
     elif settings.algorithm is Algorithm.STRUCTURAL:
         characters = _structural_characters(tone, settings.charset, settings)
     else:
-        characters = np.asarray(list(settings.charset), dtype="<U1")[
-            _quantize(tone, levels)
-        ]
+        characters = np.asarray(list(settings.charset), dtype="<U1")[_quantize(tone, levels)]
 
     lines = ["".join(row.tolist()) for row in characters]
     return AsciiArt("\n".join(lines), settings.columns, rows)

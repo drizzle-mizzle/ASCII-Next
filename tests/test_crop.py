@@ -180,7 +180,6 @@ def test_crop_drives_render_and_resets_on_new_image(app, tmp_path) -> None:
         app.processEvents()
 
 
-
 def test_processed_preview_matches_crop_and_toggles_without_rerender(app, tmp_path) -> None:
     QSettings.setDefaultFormat(QSettings.Format.IniFormat)
     QSettings.setPath(
@@ -239,7 +238,6 @@ def test_processed_preview_matches_crop_and_toggles_without_rerender(app, tmp_pa
     finally:
         window.close()
         app.processEvents()
-
 
 
 def test_large_processed_preview_exactly_covers_crop(app, tmp_path) -> None:

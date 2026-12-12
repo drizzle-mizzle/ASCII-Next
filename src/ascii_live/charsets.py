@@ -22,10 +22,6 @@ CHARSET_PRESETS: dict[str, tuple[str, str]] = {
 
 def charset_preset_key(charset: str) -> str | None:
     return next(
-        (
-            key
-            for key, (_, candidate) in CHARSET_PRESETS.items()
-            if candidate == charset
-        ),
+        (key for key, (_, candidate) in CHARSET_PRESETS.items() if candidate == charset),
         None,
     )

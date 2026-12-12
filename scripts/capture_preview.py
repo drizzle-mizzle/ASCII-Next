@@ -11,7 +11,6 @@ from ascii_live.app import application_icon, apply_dark_theme
 from ascii_live.exporters import export_png, export_text
 from ascii_live.main_window import MainWindow
 
-
 ROOT = Path(__file__).resolve().parents[1]
 ARTIFACTS = ROOT / "artifacts"
 IMAGES = ROOT / "docs" / "images"
@@ -51,9 +50,7 @@ def main() -> None:
     window.preset_combo.setCurrentIndex(window.preset_combo.findData("universal"))
     window.columns_field.spin_box.setValue(DEMO_COLUMNS)
     window.font_size.setValue(9)
-    window.font_preset_combo.setCurrentIndex(
-        window.font_preset_combo.findData("monospace")
-    )
+    window.font_preset_combo.setCurrentIndex(window.font_preset_combo.findData("monospace"))
     window.charset_preset_combo.setCurrentIndex(
         window.charset_preset_combo.findData("ascii_detailed")
     )

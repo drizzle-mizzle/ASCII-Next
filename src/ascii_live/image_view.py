@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+from typing import ClassVar
 
 from PySide6.QtCore import QLineF, QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QImage, QPainter, QPen, QPixmap, QRegion, QTransform
@@ -53,7 +54,7 @@ class GridOverlay(QGraphicsItem):
 class ImageView(QGraphicsView):
     cropChanged = Signal()
 
-    _HANDLE_CURSORS = {
+    _HANDLE_CURSORS: ClassVar[dict[str, Qt.CursorShape]] = {
         "top_left": Qt.CursorShape.SizeFDiagCursor,
         "bottom_right": Qt.CursorShape.SizeFDiagCursor,
         "top_right": Qt.CursorShape.SizeBDiagCursor,
@@ -122,9 +123,7 @@ class ImageView(QGraphicsView):
         self.viewport().unsetCursor()
         self.fit_image()
 
-    def set_processed_image(
-        self, image: QImage | None, target_rect: QRectF | None = None
-    ) -> None:
+    def set_processed_image(self, image: QImage | None, target_rect: QRectF | None = None) -> None:
         """Scale the processed preview into its exact source-image rectangle."""
         if image is None or image.isNull():
             self._processed_item.setPixmap(QPixmap())
@@ -146,9 +145,7 @@ class ImageView(QGraphicsView):
 
     def set_processed_visible(self, visible: bool) -> None:
         self._processed_visible = visible
-        self._processed_item.setVisible(
-            visible and not self._processed_item.pixmap().isNull()
-        )
+        self._processed_item.setVisible(visible and not self._processed_item.pixmap().isNull())
 
     def set_grid(self, columns: int, rows: int) -> None:
         self._grid_columns = columns
@@ -365,9 +362,7 @@ class ImageView(QGraphicsView):
 
     def mousePressEvent(self, event) -> None:
         if self._crop_enabled and event.button() == Qt.MouseButton.LeftButton:
-            scene_position = self._clamp_scene_point(
-                self.mapToScene(event.position().toPoint())
-            )
+            scene_position = self._clamp_scene_point(self.mapToScene(event.position().toPoint()))
             image_rect = self._viewport_rect(self._scene.sceneRect())
             if image_rect.contains(event.position()):
                 handle = self._handle_at(event.position())
@@ -391,9 +386,7 @@ class ImageView(QGraphicsView):
 
     def mouseMoveEvent(self, event) -> None:
         if self._crop_drag is not None:
-            scene_position = self._clamp_scene_point(
-                self.mapToScene(event.position().toPoint())
-            )
+            scene_position = self._clamp_scene_point(self.mapToScene(event.position().toPoint()))
             updated = self._updated_crop_rect(scene_position)
             if updated != self._crop_rect:
                 self._crop_rect = updated

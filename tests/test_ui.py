@@ -108,7 +108,6 @@ def test_invalid_charset_disables_stale_export(app, tmp_path) -> None:
         app.processEvents()
 
 
-
 def test_processing_controls_and_preview_flag_survive_restart(app, tmp_path) -> None:
     configure_test_settings(tmp_path)
     window = MainWindow()
@@ -135,7 +134,6 @@ def test_processing_controls_and_preview_flag_survive_restart(app, tmp_path) -> 
         app.processEvents()
 
 
-
 def test_detail_controls_stay_enabled_and_select_their_algorithm(app, tmp_path) -> None:
     configure_test_settings(tmp_path)
     window = MainWindow()
@@ -153,9 +151,7 @@ def test_detail_controls_stay_enabled_and_select_their_algorithm(app, tmp_path) 
         assert window._current_settings().edge_strength == 1.25
         assert window.dither_group.isEnabled()
 
-        window.dither_method_combo.setCurrentIndex(
-            window.dither_method_combo.findData("ordered")
-        )
+        window.dither_method_combo.setCurrentIndex(window.dither_method_combo.findData("ordered"))
         assert window.algorithm_combo.currentData() == "dithered"
         assert window._current_settings().dither_method.value == "ordered"
         assert window.preset_combo.currentData() is None

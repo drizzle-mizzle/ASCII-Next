@@ -4,7 +4,6 @@ from pathlib import Path
 
 from PIL import Image, ImageOps
 
-
 TRANSPARENT_BACKGROUND = (16, 18, 22, 255)
 
 

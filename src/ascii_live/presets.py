@@ -4,7 +4,6 @@ from dataclasses import replace
 
 from .models import Algorithm, DitherMethod, RenderSettings, Resampling
 
-
 _BASE = RenderSettings()
 
 PRESETS: dict[str, tuple[str, RenderSettings]] = {
