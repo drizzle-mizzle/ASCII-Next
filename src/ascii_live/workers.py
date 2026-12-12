@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from PIL import Image
 from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal, Slot
 
-from .engine import render_ascii
+from .engine import render_ascii, render_processed_preview
 from .models import RenderResult, RenderSettings
 
 
@@ -38,9 +38,10 @@ class RenderTask(QRunnable):
                 self.request.settings,
                 self.request.cell_aspect,
             )
+            preview = render_processed_preview(self.request.image, self.request.settings)
             elapsed_ms = (time.perf_counter() - started) * 1000.0
             self.signals.succeeded.emit(
-                (self.request.generation, RenderResult(art, elapsed_ms))
+                (self.request.generation, RenderResult(art, elapsed_ms, preview))
             )
         except Exception as error:
             self.signals.failed.emit((self.request.generation, str(error)))

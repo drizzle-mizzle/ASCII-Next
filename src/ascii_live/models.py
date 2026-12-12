@@ -5,6 +5,8 @@ from dataclasses import dataclass, fields
 from enum import Enum
 from typing import Any
 
+from PIL import Image
+
 
 class Algorithm(str, Enum):
     CLASSIC = "classic"
@@ -33,7 +35,10 @@ class RenderSettings:
     brightness: float = 0.0
     contrast: float = 1.1
     gamma: float = 1.0
+    smoothing: float = 0.0
+    local_contrast: float = 0.0
     sharpness: float = 0.2
+    posterize_levels: int = 0
     autocontrast: bool = True
     cutoff: float = 1.0
     invert: bool = False
@@ -53,6 +58,8 @@ class RenderSettings:
             "brightness": (-1.0, 1.0),
             "contrast": (0.05, 5.0),
             "gamma": (0.1, 5.0),
+            "smoothing": (0.0, 1.0),
+            "local_contrast": (0.0, 1.0),
             "sharpness": (0.0, 3.0),
             "cutoff": (0.0, 20.0),
             "dither_strength": (0.0, 2.0),
@@ -63,6 +70,10 @@ class RenderSettings:
             value = getattr(self, name)
             if not math.isfinite(value) or not minimum <= value <= maximum:
                 raise ValueError(f"Некорректное значение параметра {name}.")
+        if not isinstance(self.posterize_levels, int) or (
+            self.posterize_levels != 0 and not 2 <= self.posterize_levels <= 16
+        ):
+            raise ValueError("Постеризация должна быть выключена или содержать 2–16 уровней.")
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -111,3 +122,4 @@ class AsciiArt:
 class RenderResult:
     art: AsciiArt
     elapsed_ms: float
+    preview: Image.Image | None = None

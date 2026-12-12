@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+from dataclasses import replace
 
 import cv2
 import numpy as np
@@ -51,6 +52,16 @@ def _prepare_tone(image: Image.Image, settings: RenderSettings, rows: int) -> np
     luminance = np.sum(linear * np.array([0.2126, 0.7152, 0.0722]), axis=2)
     tone = np.power(np.clip(luminance, 0.0, 1.0), 1.0 / 2.2).astype(np.float32)
 
+    if settings.smoothing > 0:
+        smoothed = cv2.bilateralFilter(tone, 5, 0.12, 1.0)
+        tone += (smoothed - tone) * settings.smoothing
+
+    if settings.local_contrast > 0:
+        quantized = np.rint(np.clip(tone, 0.0, 1.0) * 255.0).astype(np.uint8)
+        clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
+        local = clahe.apply(quantized).astype(np.float32) / 255.0
+        tone += (local - tone) * settings.local_contrast
+
     if settings.sharpness > 0:
         blurred = cv2.GaussianBlur(tone, (0, 0), 0.8)
         tone = np.clip(tone + settings.sharpness * (tone - blurred), 0.0, 1.0)
@@ -62,9 +73,24 @@ def _prepare_tone(image: Image.Image, settings: RenderSettings, rows: int) -> np
 
     tone = (tone - 0.5) * settings.contrast + 0.5 + settings.brightness
     tone = np.power(np.clip(tone, 0.0, 1.0), settings.gamma)
+    if settings.posterize_levels:
+        levels = settings.posterize_levels
+        tone = np.rint(np.clip(tone, 0.0, 1.0) * (levels - 1)) / (levels - 1)
     if settings.invert:
         tone = 1.0 - tone
     return tone.astype(np.float32)
+
+
+def render_processed_preview(image: Image.Image, settings: RenderSettings) -> Image.Image:
+    """Return the actual grayscale tone supplied to the character algorithms."""
+    settings.validate()
+    scale = min(1.0, 1400.0 / max(image.size))
+    width = max(1, round(image.width * scale))
+    height = max(1, round(image.height * scale))
+    preview_settings = replace(settings, columns=width)
+    tone = _prepare_tone(image, preview_settings, height)
+    pixels = np.rint(np.clip(tone, 0.0, 1.0) * 255.0).astype(np.uint8)
+    return Image.fromarray(pixels, "L")
 
 
 def _quantize(tone: np.ndarray, levels: int) -> np.ndarray:

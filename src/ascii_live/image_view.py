@@ -3,7 +3,7 @@ from __future__ import annotations
 import math
 
 from PySide6.QtCore import QLineF, QPointF, QRectF, Qt, Signal
-from PySide6.QtGui import QColor, QImage, QPainter, QPen, QPixmap, QRegion
+from PySide6.QtGui import QColor, QImage, QPainter, QPen, QPixmap, QRegion, QTransform
 from PySide6.QtWidgets import (
     QGraphicsItem,
     QGraphicsPixmapItem,
@@ -71,6 +71,12 @@ class ImageView(QGraphicsView):
         self._pixmap_item = QGraphicsPixmapItem()
         self._pixmap_item.setTransformationMode(Qt.TransformationMode.SmoothTransformation)
         self._scene.addItem(self._pixmap_item)
+        self._processed_item = QGraphicsPixmapItem()
+        self._processed_item.setTransformationMode(Qt.TransformationMode.SmoothTransformation)
+        self._processed_item.setZValue(1)
+        self._processed_item.setVisible(False)
+        self._scene.addItem(self._processed_item)
+        self._processed_visible = True
         self._grid = GridOverlay()
         self._scene.addItem(self._grid)
         self._has_image = False
@@ -116,12 +122,42 @@ class ImageView(QGraphicsView):
         self.viewport().unsetCursor()
         self.fit_image()
 
+    def set_processed_image(
+        self, image: QImage | None, target_rect: QRectF | None = None
+    ) -> None:
+        """Scale the processed preview into its exact source-image rectangle."""
+        if image is None or image.isNull():
+            self._processed_item.setPixmap(QPixmap())
+            self._processed_item.resetTransform()
+            self._processed_item.setPos(0, 0)
+            self._processed_item.setVisible(False)
+            return
+        if target_rect is None:
+            target_rect = QRectF(0, 0, image.width(), image.height())
+        self._processed_item.setPixmap(QPixmap.fromImage(image))
+        self._processed_item.setTransform(
+            QTransform.fromScale(
+                target_rect.width() / image.width(),
+                target_rect.height() / image.height(),
+            )
+        )
+        self._processed_item.setPos(target_rect.topLeft())
+        self._processed_item.setVisible(self._processed_visible)
+
+    def set_processed_visible(self, visible: bool) -> None:
+        self._processed_visible = visible
+        self._processed_item.setVisible(
+            visible and not self._processed_item.pixmap().isNull()
+        )
+
     def set_grid(self, columns: int, rows: int) -> None:
         self._grid_columns = columns
         self._grid_rows = rows
         self._refresh_grid()
 
     def _refresh_grid(self) -> None:
+        # A new source region or sampling grid invalidates the processed pixels.
+        self.set_processed_image(None)
         rect = self._crop_rect if self._crop_enabled else self._scene.sceneRect()
         self._grid.set_geometry(rect, self._grid_columns, self._grid_rows)
 

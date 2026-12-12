@@ -5,7 +5,7 @@ from importlib.resources import as_file, files
 from pathlib import Path
 
 from PIL import Image
-from PySide6.QtCore import QByteArray, QSettings, QSize, Qt, QTimer
+from PySide6.QtCore import QByteArray, QRectF, QSettings, QSize, Qt, QTimer
 from PySide6.QtGui import (
     QAction,
     QCloseEvent,
@@ -272,8 +272,27 @@ class MainWindow(QMainWindow):
         tone_form.addRow("Контраст", self.contrast_field)
         self.gamma_field = SliderField(0.3, 3.0, 0.05, 1.0)
         tone_form.addRow("Гамма", self.gamma_field)
+        self.smoothing_field = SliderField(0.0, 1.0, 0.05, 0.0)
+        self.smoothing_field.setToolTip(
+            "Билатеральный фильтр: подавляет шум и мелкую текстуру, сохраняя края"
+        )
+        tone_form.addRow("Сглаживание", self.smoothing_field)
+        self.local_contrast_field = SliderField(0.0, 1.0, 0.05, 0.0)
+        self.local_contrast_field.setToolTip(
+            "CLAHE: локально повышает контраст и проявляет детали в тенях"
+        )
+        tone_form.addRow("Лок. контраст", self.local_contrast_field)
         self.sharpness_field = SliderField(0.0, 2.0, 0.05, 0.2)
         tone_form.addRow("Детализация", self.sharpness_field)
+        self.posterize_combo = QComboBox()
+        self.posterize_combo.addItem("Выкл", 0)
+        for levels in range(2, 17):
+            self.posterize_combo.addItem(str(levels), levels)
+        self.posterize_combo.setToolTip(
+            "Число уровней яркости: меньше уровней — проще формы и ровнее заливки"
+        )
+        self.posterize_combo.setAccessibleName("Постеризация")
+        tone_form.addRow("Постеризация", self.posterize_combo)
         self.autocontrast_checkbox = QCheckBox("Автоконтраст")
         tone_form.addRow("", self.autocontrast_checkbox)
         self.cutoff_field = SliderField(
@@ -328,6 +347,15 @@ class MainWindow(QMainWindow):
         self.original_size_label.setObjectName("mutedLabel")
         original_header.addWidget(self.original_size_label)
         original_header.addStretch(1)
+        self.processed_checkbox = QCheckBox("Фильтры")
+        self.processed_checkbox.setChecked(True)
+        self.processed_checkbox.setAccessibleName("Показывать обработку")
+        self.processed_checkbox.setToolTip(
+            "Показывать яркость после фильтров поверх оригинала. "
+            "Снимите галочку для сравнения с исходником. "
+            "ASCII дополнительно рассчитывается на символьной сетке."
+        )
+        original_header.addWidget(self.processed_checkbox)
         self.crop_button = QToolButton()
         self.crop_button.setObjectName("cropButton")
         self.crop_button.setIcon(crop_icon())
@@ -390,7 +418,7 @@ class MainWindow(QMainWindow):
         for combo in (
             self.algorithm_combo,
             self.resampling_combo,
-            self.dither_method_combo,
+            self.posterize_combo,
         ):
             combo.currentIndexChanged.connect(self._on_parameter_changed)
 
@@ -399,13 +427,25 @@ class MainWindow(QMainWindow):
             self.brightness_field,
             self.contrast_field,
             self.gamma_field,
+            self.smoothing_field,
+            self.local_contrast_field,
             self.sharpness_field,
             self.cutoff_field,
-            self.dither_strength_field,
-            self.edge_strength_field,
-            self.edge_threshold_field,
         ):
             field.valueChanged.connect(self._on_parameter_changed)
+
+        self.dither_method_combo.currentIndexChanged.connect(
+            self._dither_parameter_changed
+        )
+        self.dither_strength_field.valueChanged.connect(self._dither_parameter_changed)
+        self.edge_strength_field.valueChanged.connect(self._edge_parameter_changed)
+        self.edge_threshold_field.valueChanged.connect(self._edge_parameter_changed)
+        self.dither_group.setToolTip(
+            "Изменение параметра автоматически выбирает алгоритм «Дизеринг»"
+        )
+        self.edge_group.setToolTip(
+            "Изменение параметра автоматически выбирает алгоритм «Контуры»"
+        )
 
         self.charset_preset_combo.currentIndexChanged.connect(
             self._charset_preset_selected
@@ -414,6 +454,7 @@ class MainWindow(QMainWindow):
         self.autocontrast_checkbox.toggled.connect(self._on_parameter_changed)
         self.invert_checkbox.toggled.connect(self._on_parameter_changed)
         self.grid_checkbox.toggled.connect(self.image_view.set_grid_visible)
+        self.processed_checkbox.toggled.connect(self.image_view.set_processed_visible)
         self.font_preset_combo.currentIndexChanged.connect(self._font_preset_selected)
         self.font_combo.currentFontChanged.connect(self._on_font_changed)
         self.font_size.valueChanged.connect(self._on_font_changed)
@@ -484,6 +525,20 @@ class MainWindow(QMainWindow):
         self._update_dynamic_enabled()
         self._schedule_render()
 
+    def _detail_parameter_changed(self, algorithm: Algorithm) -> None:
+        if self._loading_controls:
+            return
+        self.algorithm_combo.blockSignals(True)
+        self._select_data(self.algorithm_combo, algorithm.value)
+        self.algorithm_combo.blockSignals(False)
+        self._on_parameter_changed()
+
+    def _dither_parameter_changed(self, *args) -> None:
+        self._detail_parameter_changed(Algorithm.DITHERED)
+
+    def _edge_parameter_changed(self, *args) -> None:
+        self._detail_parameter_changed(Algorithm.STRUCTURAL)
+
     def _sync_charset_preset(self) -> None:
         key = charset_preset_key(self.charset_edit.text())
         index = self.charset_preset_combo.findData(key)
@@ -523,9 +578,6 @@ class MainWindow(QMainWindow):
         self.preset_combo.blockSignals(False)
 
     def _update_dynamic_enabled(self) -> None:
-        algorithm = Algorithm(self.algorithm_combo.currentData())
-        self.dither_group.setEnabled(algorithm is Algorithm.DITHERED)
-        self.edge_group.setEnabled(algorithm is Algorithm.STRUCTURAL)
         self.cutoff_field.setEnabled(self.autocontrast_checkbox.isChecked())
 
     def _preset_selected(self) -> None:
@@ -536,7 +588,7 @@ class MainWindow(QMainWindow):
             self._apply_settings(PRESETS[key][1], key)
 
     @staticmethod
-    def _select_data(combo: QComboBox, value: str) -> None:
+    def _select_data(combo: QComboBox, value: object) -> None:
         index = combo.findData(value)
         if index >= 0:
             combo.setCurrentIndex(index)
@@ -549,11 +601,14 @@ class MainWindow(QMainWindow):
             self._select_data(self.algorithm_combo, settings.algorithm.value)
             self._select_data(self.resampling_combo, settings.resampling.value)
             self._select_data(self.dither_method_combo, settings.dither_method.value)
+            self._select_data(self.posterize_combo, settings.posterize_levels)
             self.columns_field.set_value(settings.columns)
             self.charset_edit.setText(settings.charset)
             self.brightness_field.set_value(settings.brightness)
             self.contrast_field.set_value(settings.contrast)
             self.gamma_field.set_value(settings.gamma)
+            self.smoothing_field.set_value(settings.smoothing)
+            self.local_contrast_field.set_value(settings.local_contrast)
             self.sharpness_field.set_value(settings.sharpness)
             self.autocontrast_checkbox.setChecked(settings.autocontrast)
             self.cutoff_field.set_value(settings.cutoff)
@@ -579,7 +634,10 @@ class MainWindow(QMainWindow):
             brightness=self.brightness_field.value(),
             contrast=self.contrast_field.value(),
             gamma=self.gamma_field.value(),
+            smoothing=self.smoothing_field.value(),
+            local_contrast=self.local_contrast_field.value(),
             sharpness=self.sharpness_field.value(),
+            posterize_levels=int(self.posterize_combo.currentData()),
             autocontrast=self.autocontrast_checkbox.isChecked(),
             cutoff=self.cutoff_field.value(),
             invert=self.invert_checkbox.isChecked(),
@@ -665,6 +723,27 @@ class MainWindow(QMainWindow):
         self.ascii_view.setPlainText(result.art.text)
         self.ascii_view.verticalScrollBar().setValue(vertical)
         self.ascii_view.horizontalScrollBar().setValue(horizontal)
+        if result.preview is not None:
+            preview = result.preview
+            data = preview.tobytes()
+            qimage = QImage(
+                data,
+                preview.width,
+                preview.height,
+                preview.width,
+                QImage.Format.Format_Grayscale8,
+            ).copy()
+            crop_box = self.image_view.crop_box()
+            if crop_box is not None:
+                left, top, right, bottom = crop_box
+                target_rect = QRectF(left, top, right - left, bottom - top)
+            elif self._image is not None:
+                target_rect = QRectF(0, 0, self._image.width, self._image.height)
+            else:
+                target_rect = None
+            self.image_view.set_processed_image(qimage, target_rect)
+        else:
+            self.image_view.set_processed_image(None)
         self.result_label.setText(
             f"{result.art.columns} × {result.art.rows} символов · "
             f"{result.elapsed_ms:.1f} мс"
@@ -674,6 +753,7 @@ class MainWindow(QMainWindow):
 
     def _on_render_error(self, message: str) -> None:
         self._result = None
+        self.image_view.set_processed_image(None)
         self.result_label.setText("Превью не обновлено — проверьте параметры")
         self.statusBar().showMessage(f"Ошибка: {message}", 6000)
         self._update_export_actions()
@@ -810,6 +890,9 @@ class MainWindow(QMainWindow):
         self.grid_checkbox.setChecked(
             self._qsettings.value("grid_visible", True, type=bool)
         )
+        self.processed_checkbox.setChecked(
+            self._qsettings.value("preview_processed", True, type=bool)
+        )
         self._last_directory = self._qsettings.value(
             "last_directory", str(Path.home()), type=str
         )
@@ -838,6 +921,9 @@ class MainWindow(QMainWindow):
         self._qsettings.setValue("font_preset", self.font_preset_combo.currentData())
         self._qsettings.setValue("font_size", self.font_size.value())
         self._qsettings.setValue("grid_visible", self.grid_checkbox.isChecked())
+        self._qsettings.setValue(
+            "preview_processed", self.processed_checkbox.isChecked()
+        )
         self._qsettings.setValue("last_directory", self._last_directory)
         self._qsettings.setValue("geometry", self.saveGeometry())
         self._qsettings.setValue("main_splitter", self.main_splitter.saveState())

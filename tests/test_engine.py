@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 from PIL import Image, ImageDraw
 
-from ascii_live.engine import calculate_grid, render_ascii
+from ascii_live.engine import calculate_grid, render_ascii, render_processed_preview
 from ascii_live.models import (
     Algorithm,
     DitherMethod,
@@ -122,3 +122,95 @@ def test_all_presets_render(preset_key: str) -> None:
     assert art.columns == 24
     assert art.rows == 6
     assert art.text
+
+
+def neutral_preview_settings(**changes) -> RenderSettings:
+    values = {"contrast": 1.0, "sharpness": 0.0, "autocontrast": False}
+    values.update(changes)
+    return RenderSettings(**values)
+
+
+def test_smoothing_reduces_fine_texture() -> None:
+    rng = np.random.default_rng(7)
+    pixels = np.clip(rng.normal(128, 12, (64, 64)), 0, 255).astype(np.uint8)
+    image = Image.fromarray(pixels, "L").convert("RGB")
+    original = np.asarray(
+        render_processed_preview(image, neutral_preview_settings()), dtype=np.float32
+    )
+    smoothed = np.asarray(
+        render_processed_preview(image, neutral_preview_settings(smoothing=1.0)),
+        dtype=np.float32,
+    )
+    assert smoothed.std() < original.std() * 0.75
+    assert smoothed.min() >= 0
+    assert smoothed.max() <= 255
+
+
+def test_local_contrast_expands_low_contrast_details() -> None:
+    pixels = np.linspace(70, 110, 128 * 64, dtype=np.uint8).reshape(64, 128)
+    image = Image.fromarray(pixels, "L").convert("RGB")
+    original = np.asarray(
+        render_processed_preview(image, neutral_preview_settings()), dtype=np.float32
+    )
+    enhanced = np.asarray(
+        render_processed_preview(image, neutral_preview_settings(local_contrast=1.0)),
+        dtype=np.float32,
+    )
+    assert np.ptp(enhanced) > np.ptp(original) * 1.2
+    assert enhanced.min() >= 0
+    assert enhanced.max() <= 255
+
+
+def test_posterization_limits_tone_levels() -> None:
+    image = gradient_image(128, 64)
+    preview = render_processed_preview(
+        image, neutral_preview_settings(posterize_levels=4)
+    )
+    assert set(np.unique(np.asarray(preview))) <= {0, 85, 170, 255}
+
+
+def test_processed_preview_size_mode_and_inversion() -> None:
+    image = Image.new("RGB", (2, 1))
+    image.putpixel((0, 0), (0, 0, 0))
+    image.putpixel((1, 0), (255, 255, 255))
+    normal = render_processed_preview(image, neutral_preview_settings())
+    inverted = render_processed_preview(image, neutral_preview_settings(invert=True))
+    assert normal.mode == "L"
+    assert normal.size == (2, 1)
+    assert np.asarray(normal).ravel().tolist() == [0, 255]
+    assert np.asarray(inverted).ravel().tolist() == [255, 0]
+
+    large = render_processed_preview(
+        Image.new("RGB", (2000, 1000), "gray"), neutral_preview_settings()
+    )
+    assert large.size == (1400, 700)
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        {"smoothing": -0.01},
+        {"smoothing": 1.01},
+        {"local_contrast": -0.01},
+        {"local_contrast": 1.01},
+        {"posterize_levels": 1},
+        {"posterize_levels": 17},
+        {"posterize_levels": 2.5},
+    ],
+)
+def test_new_processing_settings_are_validated(values: dict) -> None:
+    with pytest.raises(ValueError):
+        RenderSettings(**values).validate()
+
+
+def test_processing_settings_round_trip_and_legacy_defaults() -> None:
+    original = RenderSettings(smoothing=0.65, local_contrast=0.4, posterize_levels=6)
+    assert RenderSettings.from_dict(original.to_dict()) == original
+
+    legacy = original.to_dict()
+    for name in ("smoothing", "local_contrast", "posterize_levels"):
+        legacy.pop(name)
+    restored = RenderSettings.from_dict(legacy)
+    assert restored.smoothing == 0.0
+    assert restored.local_contrast == 0.0
+    assert restored.posterize_levels == 0

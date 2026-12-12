@@ -106,3 +106,59 @@ def test_invalid_charset_disables_stale_export(app, tmp_path) -> None:
     finally:
         window.close()
         app.processEvents()
+
+
+
+def test_processing_controls_and_preview_flag_survive_restart(app, tmp_path) -> None:
+    configure_test_settings(tmp_path)
+    window = MainWindow()
+    window.smoothing_field.spin_box.setValue(0.55)
+    window.local_contrast_field.spin_box.setValue(0.35)
+    window.posterize_combo.setCurrentIndex(window.posterize_combo.findData(6))
+    window.processed_checkbox.setChecked(False)
+    assert window._current_settings().smoothing == 0.55
+    assert window._current_settings().local_contrast == 0.35
+    assert window._current_settings().posterize_levels == 6
+    window.close()
+    app.processEvents()
+
+    restored = MainWindow()
+    try:
+        settings = restored._current_settings()
+        assert settings.smoothing == 0.55
+        assert settings.local_contrast == 0.35
+        assert settings.posterize_levels == 6
+        assert not restored.processed_checkbox.isChecked()
+        assert not restored.image_view._processed_visible
+    finally:
+        restored.close()
+        app.processEvents()
+
+
+
+def test_detail_controls_stay_enabled_and_select_their_algorithm(app, tmp_path) -> None:
+    configure_test_settings(tmp_path)
+    window = MainWindow()
+    try:
+        assert window.dither_group.isEnabled()
+        assert window.edge_group.isEnabled()
+
+        window.dither_strength_field.spin_box.setValue(0.55)
+        assert window.algorithm_combo.currentData() == "dithered"
+        assert window._current_settings().dither_strength == 0.55
+        assert window.edge_group.isEnabled()
+
+        window.edge_strength_field.spin_box.setValue(1.25)
+        assert window.algorithm_combo.currentData() == "structural"
+        assert window._current_settings().edge_strength == 1.25
+        assert window.dither_group.isEnabled()
+
+        window.dither_method_combo.setCurrentIndex(
+            window.dither_method_combo.findData("ordered")
+        )
+        assert window.algorithm_combo.currentData() == "dithered"
+        assert window._current_settings().dither_method.value == "ordered"
+        assert window.preset_combo.currentData() is None
+    finally:
+        window.close()
+        app.processEvents()

@@ -52,9 +52,13 @@ def main() -> None:
     window.charset_preset_combo.setCurrentIndex(
         window.charset_preset_combo.findData("ascii_detailed")
     )
+    window.smoothing_field.spin_box.setValue(0.35)
+    window.local_contrast_field.spin_box.setValue(0.25)
     wait_for_result(application, window)
     window.crop_button.click()
     wait_for_result(application, window)
+    left_scroll = window.main_splitter.widget(0)
+    left_scroll.verticalScrollBar().setValue(410)
     application.processEvents()
     time.sleep(0.1)
     application.processEvents()
