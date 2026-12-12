@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QSignalBlocker, Qt, Signal
 from PySide6.QtWidgets import QDoubleSpinBox, QHBoxLayout, QSlider, QWidget
 
 
@@ -50,24 +50,19 @@ class SliderField(QWidget):
 
     def _from_slider(self, raw_value: int) -> None:
         value = raw_value / self.scale
-        self.spin_box.blockSignals(True)
-        self.spin_box.setValue(value)
-        self.spin_box.blockSignals(False)
+        with QSignalBlocker(self.spin_box):
+            self.spin_box.setValue(value)
         self.valueChanged.emit(float(self.spin_box.value()))
 
     def _from_spin_box(self, value: float) -> None:
-        self.slider.blockSignals(True)
-        self.slider.setValue(round(value * self.scale))
-        self.slider.blockSignals(False)
+        with QSignalBlocker(self.slider):
+            self.slider.setValue(round(value * self.scale))
         self.valueChanged.emit(float(value))
 
     def value(self) -> float:
         return float(self.spin_box.value())
 
     def set_value(self, value: float) -> None:
-        self.slider.blockSignals(True)
-        self.spin_box.blockSignals(True)
-        self.slider.setValue(round(value * self.scale))
-        self.spin_box.setValue(value)
-        self.slider.blockSignals(False)
-        self.spin_box.blockSignals(False)
+        with QSignalBlocker(self.slider), QSignalBlocker(self.spin_box):
+            self.slider.setValue(round(value * self.scale))
+            self.spin_box.setValue(value)

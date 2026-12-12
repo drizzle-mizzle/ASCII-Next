@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 from dataclasses import replace
 
 import cv2
@@ -14,6 +15,18 @@ _RESAMPLING = {
     Resampling.LANCZOS: cv2.INTER_LANCZOS4,
     Resampling.NEAREST: cv2.INTER_NEAREST,
 }
+_LUMINANCE_WEIGHTS = np.array([0.2126, 0.7152, 0.0722], dtype=np.float32)
+
+CancellationCheck = Callable[[], bool]
+
+
+class RenderCancelled(Exception):
+    """Interrupt rendering when a newer request supersedes the active one."""
+
+
+def _check_cancelled(cancelled: CancellationCheck | None) -> None:
+    if cancelled is not None and cancelled():
+        raise RenderCancelled
 
 
 def calculate_grid(
@@ -48,7 +61,7 @@ def _prepare_tone(image: Image.Image, settings: RenderSettings, rows: int) -> np
         srgb / 12.92,
         ((srgb + 0.055) / 1.055) ** 2.4,
     )
-    luminance = np.sum(linear * np.array([0.2126, 0.7152, 0.0722]), axis=2)
+    luminance = np.sum(linear * _LUMINANCE_WEIGHTS, axis=2, dtype=np.float32)
     tone = np.power(np.clip(luminance, 0.0, 1.0), 1.0 / 2.2).astype(np.float32)
 
     if settings.smoothing > 0:
@@ -80,14 +93,23 @@ def _prepare_tone(image: Image.Image, settings: RenderSettings, rows: int) -> np
     return tone.astype(np.float32)
 
 
-def render_processed_preview(image: Image.Image, settings: RenderSettings) -> Image.Image:
+def render_processed_preview(
+    image: Image.Image,
+    settings: RenderSettings,
+    *,
+    cancelled: CancellationCheck | None = None,
+) -> Image.Image:
     """Return the actual grayscale tone supplied to the character algorithms."""
+    _check_cancelled(cancelled)
     settings.validate()
+    if image.width <= 0 or image.height <= 0:
+        raise ValueError("Изображение имеет некорректные размеры.")
     scale = min(1.0, 1400.0 / max(image.size))
     width = max(1, round(image.width * scale))
     height = max(1, round(image.height * scale))
     preview_settings = replace(settings, columns=width)
     tone = _prepare_tone(image, preview_settings, height)
+    _check_cancelled(cancelled)
     pixels = np.rint(np.clip(tone, 0.0, 1.0) * 255.0).astype(np.uint8)
     return Image.fromarray(pixels, "L")
 
@@ -107,7 +129,12 @@ def _ordered_dither(tone: np.ndarray, levels: int, strength: float) -> np.ndarra
     return _quantize(tone + tiled * amplitude, levels)
 
 
-def _floyd_steinberg(tone: np.ndarray, levels: int, strength: float) -> np.ndarray:
+def _floyd_steinberg(
+    tone: np.ndarray,
+    levels: int,
+    strength: float,
+    cancelled: CancellationCheck | None = None,
+) -> np.ndarray:
     """Serpentine Floyd–Steinberg quantization with adjustable error diffusion."""
     work = tone.astype(np.float32).copy()
     rows, columns = work.shape
@@ -115,6 +142,7 @@ def _floyd_steinberg(tone: np.ndarray, levels: int, strength: float) -> np.ndarr
     maximum = levels - 1
 
     for y in range(rows):
+        _check_cancelled(cancelled)
         left_to_right = y % 2 == 0
         coordinates = range(columns) if left_to_right else range(columns - 1, -1, -1)
         direction = 1 if left_to_right else -1
@@ -163,23 +191,37 @@ def _structural_characters(tone: np.ndarray, charset: str, settings: RenderSetti
     return result
 
 
-def render_ascii(image: Image.Image, settings: RenderSettings, cell_aspect: float) -> AsciiArt:
+def render_ascii(
+    image: Image.Image,
+    settings: RenderSettings,
+    cell_aspect: float,
+    *,
+    cancelled: CancellationCheck | None = None,
+) -> AsciiArt:
     """Convert a Pillow image to ASCII without depending on Qt."""
+    _check_cancelled(cancelled)
     settings.validate()
     _, rows = calculate_grid(image.size, settings.columns, cell_aspect)
     tone = _prepare_tone(image, settings, rows)
+    _check_cancelled(cancelled)
     levels = len(settings.charset)
 
     if settings.algorithm is Algorithm.DITHERED and settings.dither_strength > 0:
         if settings.dither_method is DitherMethod.ORDERED:
             indices = _ordered_dither(tone, levels, settings.dither_strength)
         else:
-            indices = _floyd_steinberg(tone, levels, settings.dither_strength)
+            indices = _floyd_steinberg(
+                tone,
+                levels,
+                settings.dither_strength,
+                cancelled,
+            )
         characters = np.asarray(list(settings.charset), dtype="<U1")[indices]
     elif settings.algorithm is Algorithm.STRUCTURAL:
         characters = _structural_characters(tone, settings.charset, settings)
     else:
         characters = np.asarray(list(settings.charset), dtype="<U1")[_quantize(tone, levels)]
 
+    _check_cancelled(cancelled)
     lines = ["".join(row.tolist()) for row in characters]
     return AsciiArt("\n".join(lines), settings.columns, rows)

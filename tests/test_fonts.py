@@ -28,31 +28,35 @@ def test_all_presets_resolve_to_a_real_available_font(app, font_families) -> Non
 
 
 def test_web_fonts_are_available_in_the_font_chooser(app, tmp_path, font_families) -> None:
-    from tests.test_ui import configure_test_settings
+    from tests.support import configure_test_settings
 
     from ascii_live.main_window import MainWindow
 
     configure_test_settings(tmp_path)
     window = MainWindow()
     try:
-        assert not window.font_combo.fontFilters()
-        assert window.font_preset_combo.currentData() == "monospace"
+        assert not window.settings_panel.font_combo.fontFilters()
+        assert window.settings_panel.font_preset_combo.currentData() == "monospace"
         assert window.ascii_view.font().family() == resolve_font_family(FONT_PRESETS["monospace"])
         window.show()
         app.processEvents()
-        window.font_preset_combo.setCurrentIndex(window.font_preset_combo.findData("steam_reviews"))
+        window.settings_panel.font_preset_combo.setCurrentIndex(
+            window.settings_panel.font_preset_combo.findData("steam_reviews")
+        )
         expected = resolve_font_family(FONT_PRESETS["steam_reviews"])
         assert window.ascii_view.font().family() == expected
-        assert window.font_preset_combo.currentData() == "steam_reviews"
-        assert not window.font_notice_label.isHidden()
+        assert window.settings_panel.font_preset_combo.currentData() == "steam_reviews"
+        assert not window.settings_panel.font_notice_label.isHidden()
         assert not QFontInfo(window.ascii_view.font()).fixedPitch()
         assert window._cell_aspect() == (
             window.ascii_view.fontMetrics().averageCharWidth()
             / window.ascii_view.fontMetrics().lineSpacing()
         )
 
-        window.font_preset_combo.setCurrentIndex(window.font_preset_combo.findData("monospace"))
-        assert window.font_notice_label.isHidden()
+        window.settings_panel.font_preset_combo.setCurrentIndex(
+            window.settings_panel.font_preset_combo.findData("monospace")
+        )
+        assert window.settings_panel.font_notice_label.isHidden()
         assert window._cell_aspect() == (
             window.ascii_view.fontMetrics().horizontalAdvance("M")
             / window.ascii_view.fontMetrics().lineSpacing()
@@ -63,7 +67,7 @@ def test_web_fonts_are_available_in_the_font_chooser(app, tmp_path, font_familie
 
 
 def test_manual_font_marks_preset_custom(app, tmp_path, font_families) -> None:
-    from tests.test_ui import configure_test_settings
+    from tests.support import configure_test_settings
 
     from ascii_live.main_window import MainWindow
 
@@ -76,8 +80,8 @@ def test_manual_font_marks_preset_custom(app, tmp_path, font_families) -> None:
         custom_family = next(
             family for family in font_families if family.casefold() not in preset_families
         )
-        window.font_combo.setCurrentFont(QFont(custom_family))
-        assert window.font_preset_combo.currentData() is None
+        window.settings_panel.font_combo.setCurrentFont(QFont(custom_family))
+        assert window.settings_panel.font_preset_combo.currentData() is None
         assert window.ascii_view.font().family() == custom_family
     finally:
         window.close()
@@ -85,13 +89,15 @@ def test_manual_font_marks_preset_custom(app, tmp_path, font_families) -> None:
 
 
 def test_selected_font_preset_is_restored(app, tmp_path, font_families) -> None:
-    from tests.test_ui import configure_test_settings
+    from tests.support import configure_test_settings
 
     from ascii_live.main_window import MainWindow
 
     configure_test_settings(tmp_path)
     first = MainWindow()
-    first.font_preset_combo.setCurrentIndex(first.font_preset_combo.findData("steam_reviews"))
+    first.settings_panel.font_preset_combo.setCurrentIndex(
+        first.settings_panel.font_preset_combo.findData("steam_reviews")
+    )
     expected = first.ascii_view.font().family()
     first.close()
     app.processEvents()

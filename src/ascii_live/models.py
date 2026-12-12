@@ -47,8 +47,12 @@ class RenderSettings:
     edge_threshold: float = 0.12
 
     def validate(self) -> None:
-        if not 1 <= self.columns <= 1000:
-            raise ValueError("Ширина должна быть от 1 до 1000 символов.")
+        if (
+            isinstance(self.columns, bool)
+            or not isinstance(self.columns, int)
+            or not 1 <= self.columns <= 1000
+        ):
+            raise ValueError("Ширина должна быть целым числом от 1 до 1000 символов.")
         if len(self.charset) < 2 or len(set(self.charset)) < 2:
             raise ValueError("Набор должен содержать минимум два разных символа.")
         if any(ord(char) < 32 or ord(char) == 127 for char in self.charset):
@@ -122,4 +126,4 @@ class AsciiArt:
 class RenderResult:
     art: AsciiArt
     elapsed_ms: float
-    preview: Image.Image | None = None
+    processed_preview: Image.Image | None = None

@@ -11,7 +11,7 @@ from ascii_live.models import (
     RenderSettings,
     Resampling,
 )
-from ascii_live.presets import PRESETS
+from ascii_live.presets import RENDER_PRESETS
 
 
 def gradient_image(width: int = 256, height: int = 128) -> Image.Image:
@@ -101,6 +101,20 @@ def test_invalid_charset_is_rejected() -> None:
         )
 
 
+@pytest.mark.parametrize("columns", [20.5, True, "120", None])
+def test_columns_must_be_an_integer(columns) -> None:
+    with pytest.raises(ValueError, match="целым числом"):
+        RenderSettings(columns=columns).validate()
+
+
+@pytest.mark.parametrize("columns", [20.5, True])
+def test_columns_type_is_validated_during_deserialization(columns) -> None:
+    values = RenderSettings().to_dict()
+    values["columns"] = columns
+    with pytest.raises(ValueError, match="целым числом"):
+        RenderSettings.from_dict(values)
+
+
 def test_settings_round_trip() -> None:
     original = RenderSettings(
         columns=77,
@@ -114,9 +128,9 @@ def test_settings_round_trip() -> None:
     assert restored == original
 
 
-@pytest.mark.parametrize("preset_key", list(PRESETS))
+@pytest.mark.parametrize("preset_key", list(RENDER_PRESETS))
 def test_all_presets_render(preset_key: str) -> None:
-    _, preset = PRESETS[preset_key]
+    _, preset = RENDER_PRESETS[preset_key]
     settings = RenderSettings.from_dict({**preset.to_dict(), "columns": 24})
     art = render_ascii(gradient_image(), settings, 0.5)
     assert art.columns == 24

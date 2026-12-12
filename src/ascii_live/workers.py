@@ -2,11 +2,12 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass
+from threading import Event
 
 from PIL import Image
 from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal, Slot
 
-from .engine import render_ascii, render_processed_preview
+from .engine import RenderCancelled, render_ascii, render_processed_preview
 from .models import RenderResult, RenderSettings
 
 
@@ -16,11 +17,13 @@ class RenderRequest:
     image: Image.Image
     settings: RenderSettings
     cell_aspect: float
+    include_preview: bool = True
 
 
 class WorkerSignals(QObject):
     succeeded = Signal(object)
     failed = Signal(object)
+    cancelled = Signal(object)
 
 
 class RenderTask(QRunnable):
@@ -28,6 +31,10 @@ class RenderTask(QRunnable):
         super().__init__()
         self.request = request
         self.signals = WorkerSignals()
+        self._cancelled = Event()
+
+    def cancel(self) -> None:
+        self._cancelled.set()
 
     @Slot()
     def run(self) -> None:
@@ -37,14 +44,25 @@ class RenderTask(QRunnable):
                 self.request.image,
                 self.request.settings,
                 self.request.cell_aspect,
+                cancelled=self._cancelled.is_set,
             )
-            preview = render_processed_preview(self.request.image, self.request.settings)
+            preview = None
+            if self.request.include_preview:
+                preview = render_processed_preview(
+                    self.request.image,
+                    self.request.settings,
+                    cancelled=self._cancelled.is_set,
+                )
+            if self._cancelled.is_set():
+                raise RenderCancelled
             elapsed_ms = (time.perf_counter() - started) * 1000.0
-            self.signals.succeeded.emit(
-                (self.request.generation, RenderResult(art, elapsed_ms, preview))
-            )
+        except RenderCancelled:
+            self.signals.cancelled.emit(self.request.generation)
         except Exception as error:
             self.signals.failed.emit((self.request.generation, str(error)))
+        else:
+            result = RenderResult(art, elapsed_ms, processed_preview=preview)
+            self.signals.succeeded.emit((self.request.generation, result))
 
 
 class RenderController(QObject):
@@ -64,16 +82,35 @@ class RenderController(QObject):
         self._running = False
         self._shutting_down = False
 
+    def _cancel_active(self) -> None:
+        if self._active is not None:
+            self._active.cancel()
+
     def invalidate(self) -> None:
         """Discard results that no longer match the controls, without blocking the UI."""
         self._generation += 1
         self._pending = None
+        self._cancel_active()
 
-    def request(self, image: Image.Image, settings: RenderSettings, cell_aspect: float) -> None:
+    def request(
+        self,
+        image: Image.Image,
+        settings: RenderSettings,
+        cell_aspect: float,
+        *,
+        include_preview: bool = True,
+    ) -> None:
         if self._shutting_down:
             return
         self._generation += 1
-        self._pending = RenderRequest(self._generation, image, settings, cell_aspect)
+        self._pending = RenderRequest(
+            self._generation,
+            image,
+            settings,
+            cell_aspect,
+            include_preview,
+        )
+        self._cancel_active()
         if not self._running:
             self._start_pending()
 
@@ -89,11 +126,17 @@ class RenderController(QObject):
         self._active = task
         task.signals.succeeded.connect(self._on_succeeded)
         task.signals.failed.connect(self._on_failed)
+        task.signals.cancelled.connect(self._on_cancelled)
         self._pool.start(task)
+
+    def _is_active(self, generation: int) -> bool:
+        return self._active is not None and self._active.request.generation == generation
 
     @Slot(object)
     def _on_succeeded(self, payload: object) -> None:
         generation, result = payload
+        if not self._is_active(generation):
+            return
         if generation == self._generation:
             self.resultReady.emit(result)
         self._finish_task()
@@ -101,9 +144,16 @@ class RenderController(QObject):
     @Slot(object)
     def _on_failed(self, payload: object) -> None:
         generation, message = payload
+        if not self._is_active(generation):
+            return
         if generation == self._generation:
             self.renderingError.emit(message)
         self._finish_task()
+
+    @Slot(object)
+    def _on_cancelled(self, generation: int) -> None:
+        if self._is_active(generation):
+            self._finish_task()
 
     def _finish_task(self) -> None:
         self._active = None
@@ -116,4 +166,5 @@ class RenderController(QObject):
     def shutdown(self) -> None:
         self._shutting_down = True
         self._pending = None
+        self._cancel_active()
         self._pool.waitForDone(5000)

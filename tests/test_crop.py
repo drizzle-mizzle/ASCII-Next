@@ -1,12 +1,11 @@
 from __future__ import annotations
 
-import time
-
 import pytest
 from PIL import Image
-from PySide6.QtCore import QEvent, QPointF, QRectF, QSettings, Qt
+from PySide6.QtCore import QEvent, QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QImage, QMouseEvent
 from PySide6.QtWidgets import QApplication
+from tests.support import configure_test_settings, wait_for_result
 
 from ascii_live.app import apply_dark_theme
 from ascii_live.engine import calculate_grid
@@ -110,23 +109,8 @@ def test_crop_overlay_shading_resize_and_move(app) -> None:
     view.close()
 
 
-def wait_for_result(app, window: MainWindow, timeout: float = 5.0) -> None:
-    deadline = time.monotonic() + timeout
-    while window._result is None and time.monotonic() < deadline:
-        app.processEvents()
-        time.sleep(0.01)
-    app.processEvents()
-    assert window._result is not None
-
-
 def test_crop_drives_render_and_resets_on_new_image(app, tmp_path) -> None:
-    QSettings.setDefaultFormat(QSettings.Format.IniFormat)
-    QSettings.setPath(
-        QSettings.Format.IniFormat,
-        QSettings.UserScope,
-        str(tmp_path / "settings"),
-    )
-    QSettings().clear()
+    configure_test_settings(tmp_path)
     apply_dark_theme(app)
 
     path = tmp_path / "halves.png"
@@ -181,13 +165,7 @@ def test_crop_drives_render_and_resets_on_new_image(app, tmp_path) -> None:
 
 
 def test_processed_preview_matches_crop_and_toggles_without_rerender(app, tmp_path) -> None:
-    QSettings.setDefaultFormat(QSettings.Format.IniFormat)
-    QSettings.setPath(
-        QSettings.Format.IniFormat,
-        QSettings.UserScope,
-        str(tmp_path / "settings"),
-    )
-    QSettings().clear()
+    configure_test_settings(tmp_path)
     apply_dark_theme(app)
 
     path = tmp_path / "halves.png"
@@ -202,8 +180,8 @@ def test_processed_preview_matches_crop_and_toggles_without_rerender(app, tmp_pa
         wait_for_result(app, window)
         scene_rect = QRectF(window.image_view._scene.sceneRect())
         item = window.image_view._processed_item
-        assert window._result.preview is not None
-        assert window._result.preview.mode == "L"
+        assert window._result.processed_preview is not None
+        assert window._result.processed_preview.mode == "L"
         assert item.pixmap().width() == 200
         assert item.pixmap().height() == 100
         assert item.isVisible()
@@ -241,13 +219,7 @@ def test_processed_preview_matches_crop_and_toggles_without_rerender(app, tmp_pa
 
 
 def test_large_processed_preview_exactly_covers_crop(app, tmp_path) -> None:
-    QSettings.setDefaultFormat(QSettings.Format.IniFormat)
-    QSettings.setPath(
-        QSettings.Format.IniFormat,
-        QSettings.UserScope,
-        str(tmp_path / "settings"),
-    )
-    QSettings().clear()
+    configure_test_settings(tmp_path)
 
     path = tmp_path / "large-halves.png"
     image = Image.new("RGB", (4000, 1000), "black")
@@ -270,6 +242,31 @@ def test_large_processed_preview_exactly_covers_crop(app, tmp_path) -> None:
         assert item.pixmap().width() == 1400
         assert item.sceneBoundingRect() == QRectF(2000, 0, 2000, 1000)
         assert window.image_view._scene.sceneRect() == scene_rect
+    finally:
+        window.close()
+        app.processEvents()
+
+
+def test_hidden_preview_is_computed_only_when_enabled(app, tmp_path) -> None:
+    configure_test_settings(tmp_path)
+
+    path = tmp_path / "sample.png"
+    Image.new("RGB", (80, 80), "gray").save(path)
+    window = MainWindow()
+    try:
+        window.processed_checkbox.setChecked(False)
+        window.load_path(path)
+        wait_for_result(app, window)
+        assert window._result.processed_preview is None
+        assert not window.image_view._processed_item.isVisible()
+
+        result = window._result
+        window.processed_checkbox.setChecked(True)
+        assert window._result is None
+        wait_for_result(app, window)
+        assert window._result is not result
+        assert window._result.processed_preview is not None
+        assert window.image_view._processed_item.isVisible()
     finally:
         window.close()
         app.processEvents()

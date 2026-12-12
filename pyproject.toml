@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ascii-live"
-version = "0.2.1"
+dynamic = ["version"]
 description = "Cross-platform desktop image to ASCII art converter"
 requires-python = ">=3.11"
 dependencies = [
@@ -27,6 +27,9 @@ ascii-live = "ascii_live.app:main"
 
 [tool.setuptools]
 package-dir = {"" = "src"}
+
+[tool.setuptools.dynamic]
+version = {attr = "ascii_live.__version__"}
 
 [tool.setuptools.packages.find]
 where = ["src"]

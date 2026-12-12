@@ -1,7 +1,9 @@
+import runpy
 import sys
 from pathlib import Path
 
 ROOT = Path(SPECPATH).resolve()
+VERSION = runpy.run_path(str(ROOT / "src" / "ascii_live" / "__init__.py"))["__version__"]
 
 a = Analysis(
     [str(ROOT / "packaging" / "launcher.py")],
@@ -49,7 +51,7 @@ if sys.platform == "darwin":
         name="ASCII-Live.app",
         bundle_identifier="com.asciilive.app",
         icon=str(ROOT / "packaging" / "ascii-live.icns"),
-        version="0.2.1",
+        version=VERSION,
         info_plist={"NSHighResolutionCapable": True},
     )
 else:

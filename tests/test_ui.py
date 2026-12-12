@@ -3,38 +3,16 @@ from __future__ import annotations
 import time
 
 from PIL import Image, ImageDraw
-from PySide6.QtCore import QSettings
+from tests.support import configure_test_settings, wait_for_result
 
+import ascii_live.workers as workers
 from ascii_live.app import apply_dark_theme
 from ascii_live.main_window import MainWindow
-
-
-def configure_test_settings(tmp_path) -> None:
-    QSettings.setDefaultFormat(QSettings.Format.IniFormat)
-    QSettings.setPath(
-        QSettings.Format.IniFormat,
-        QSettings.UserScope,
-        str(tmp_path / "settings"),
-    )
-    QSettings().clear()
-
-
-def wait_for_result(app, window: MainWindow, timeout: float = 5.0) -> None:
-    deadline = time.monotonic() + timeout
-    while window._result is None and time.monotonic() < deadline:
-        app.processEvents()
-        time.sleep(0.01)
-    app.processEvents()
+from ascii_live.models import AsciiArt
 
 
 def test_load_render_update_and_copy(app, tmp_path) -> None:
-    QSettings.setDefaultFormat(QSettings.Format.IniFormat)
-    QSettings.setPath(
-        QSettings.Format.IniFormat,
-        QSettings.UserScope,
-        str(tmp_path / "settings"),
-    )
-    QSettings().clear()
+    configure_test_settings(tmp_path)
     apply_dark_theme(app)
 
     path = tmp_path / "sample.png"
@@ -59,7 +37,7 @@ def test_load_render_update_and_copy(app, tmp_path) -> None:
         assert window.image_view._grid._columns == 120
         assert window.image_view._grid._rows == window._result.art.rows
 
-        window.columns_field.spin_box.setValue(45)
+        window.settings_panel.columns_field.spin_box.setValue(45)
         assert window._result is None
         assert not window.export_text_action.isEnabled()
         deadline = time.monotonic() + 5.0
@@ -80,14 +58,7 @@ def test_load_render_update_and_copy(app, tmp_path) -> None:
 
 
 def test_invalid_charset_disables_stale_export(app, tmp_path) -> None:
-    QSettings.setDefaultFormat(QSettings.Format.IniFormat)
-    QSettings.setPath(
-        QSettings.Format.IniFormat,
-        QSettings.UserScope,
-        str(tmp_path / "settings"),
-    )
-    QSettings().clear()
-
+    configure_test_settings(tmp_path)
     path = tmp_path / "sample.png"
     Image.new("RGB", (80, 80), "gray").save(path)
     window = MainWindow()
@@ -96,7 +67,7 @@ def test_invalid_charset_disables_stale_export(app, tmp_path) -> None:
         wait_for_result(app, window)
         assert window._result is not None
 
-        window.charset_edit.setText("")
+        window.settings_panel.charset_edit.setText("")
         deadline = time.monotonic() + 2.0
         while window._result is not None and time.monotonic() < deadline:
             app.processEvents()
@@ -111,9 +82,11 @@ def test_invalid_charset_disables_stale_export(app, tmp_path) -> None:
 def test_processing_controls_and_preview_flag_survive_restart(app, tmp_path) -> None:
     configure_test_settings(tmp_path)
     window = MainWindow()
-    window.smoothing_field.spin_box.setValue(0.55)
-    window.local_contrast_field.spin_box.setValue(0.35)
-    window.posterize_combo.setCurrentIndex(window.posterize_combo.findData(6))
+    window.settings_panel.smoothing_field.spin_box.setValue(0.55)
+    window.settings_panel.local_contrast_field.spin_box.setValue(0.35)
+    window.settings_panel.posterize_combo.setCurrentIndex(
+        window.settings_panel.posterize_combo.findData(6)
+    )
     window.processed_checkbox.setChecked(False)
     assert window._current_settings().smoothing == 0.55
     assert window._current_settings().local_contrast == 0.35
@@ -138,23 +111,97 @@ def test_detail_controls_stay_enabled_and_select_their_algorithm(app, tmp_path) 
     configure_test_settings(tmp_path)
     window = MainWindow()
     try:
-        assert window.dither_group.isEnabled()
-        assert window.edge_group.isEnabled()
+        assert window.settings_panel.dither_group.isEnabled()
+        assert window.settings_panel.edge_group.isEnabled()
 
-        window.dither_strength_field.spin_box.setValue(0.55)
-        assert window.algorithm_combo.currentData() == "dithered"
+        window.settings_panel.dither_strength_field.spin_box.setValue(0.55)
+        assert window.settings_panel.algorithm_combo.currentData() == "dithered"
         assert window._current_settings().dither_strength == 0.55
-        assert window.edge_group.isEnabled()
+        assert window.settings_panel.edge_group.isEnabled()
 
-        window.edge_strength_field.spin_box.setValue(1.25)
-        assert window.algorithm_combo.currentData() == "structural"
+        window.settings_panel.edge_strength_field.spin_box.setValue(1.25)
+        assert window.settings_panel.algorithm_combo.currentData() == "structural"
         assert window._current_settings().edge_strength == 1.25
-        assert window.dither_group.isEnabled()
+        assert window.settings_panel.dither_group.isEnabled()
 
-        window.dither_method_combo.setCurrentIndex(window.dither_method_combo.findData("ordered"))
-        assert window.algorithm_combo.currentData() == "dithered"
+        window.settings_panel.dither_method_combo.setCurrentIndex(
+            window.settings_panel.dither_method_combo.findData("ordered")
+        )
+        assert window.settings_panel.algorithm_combo.currentData() == "dithered"
         assert window._current_settings().dither_method.value == "ordered"
-        assert window.preset_combo.currentData() is None
+        assert window.settings_panel.preset_combo.currentData() is None
+    finally:
+        window.close()
+        app.processEvents()
+
+
+def test_load_coalesces_a_scheduled_render(app, tmp_path, monkeypatch) -> None:
+    configure_test_settings(tmp_path)
+    path = tmp_path / "sample.png"
+    Image.new("RGB", (80, 80), "gray").save(path)
+    window = MainWindow()
+    try:
+        window.load_path(path)
+        wait_for_result(app, window)
+        assert window._result is not None
+
+        requests = []
+        original_request = window._render_controller.request
+
+        def counted_request(*args, **kwargs) -> None:
+            requests.append(args)
+            original_request(*args, **kwargs)
+
+        monkeypatch.setattr(window._render_controller, "request", counted_request)
+        window._schedule_render()
+        assert window.load_path(path)
+
+        deadline = time.monotonic() + 0.5
+        while time.monotonic() < deadline:
+            app.processEvents()
+            time.sleep(0.01)
+        assert len(requests) == 1
+    finally:
+        window.close()
+        app.processEvents()
+
+
+def test_failed_new_render_rejects_the_previous_result(app, tmp_path, monkeypatch) -> None:
+    configure_test_settings(tmp_path)
+    normal_path = tmp_path / "normal.png"
+    extreme_path = tmp_path / "extreme.png"
+    Image.new("RGB", (80, 80), "gray").save(normal_path)
+    Image.new("RGB", (1, 10000), "gray").save(extreme_path)
+    window = MainWindow()
+    try:
+        window.load_path(normal_path)
+        wait_for_result(app, window)
+        assert window._image is not None
+        old_image = window._image.copy()
+        old_settings = window._current_settings()
+        old_aspect = window._cell_aspect()
+
+        def delayed_old_render(image, settings, cell_aspect, cancelled) -> AsciiArt:
+            time.sleep(0.2)
+            return AsciiArt("OLD", 3, 1)
+
+        monkeypatch.setattr(workers, "render_ascii", delayed_old_render)
+        monkeypatch.setattr(
+            workers,
+            "render_processed_preview",
+            lambda image, settings, cancelled: Image.new("L", (1, 1), 128),
+        )
+        window._render_controller.request(old_image, old_settings, old_aspect)
+        assert window.load_path(extreme_path)
+
+        deadline = time.monotonic() + 0.5
+        while time.monotonic() < deadline:
+            app.processEvents()
+            time.sleep(0.01)
+        assert window._source_path == extreme_path
+        assert window._result is None
+        assert not window.export_text_action.isEnabled()
+        assert not window.export_png_action.isEnabled()
     finally:
         window.close()
         app.processEvents()

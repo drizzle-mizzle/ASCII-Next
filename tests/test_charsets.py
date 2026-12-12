@@ -1,16 +1,14 @@
 from __future__ import annotations
 
-import time
-
 from PIL import Image
-from PySide6.QtCore import QSettings
+from tests.support import configure_test_settings, wait_for_result
 
 from ascii_live.charsets import CHARSET_PRESETS
 from ascii_live.engine import render_ascii
 from ascii_live.exporters import export_text
 from ascii_live.main_window import MainWindow
 from ascii_live.models import RenderSettings
-from ascii_live.presets import PRESETS
+from ascii_live.presets import RENDER_PRESETS
 
 BRAILLE = CHARSET_PRESETS["braille"][1]
 
@@ -48,46 +46,35 @@ def test_braille_render_export_and_settings_round_trip(tmp_path) -> None:
     assert path.read_text(encoding="utf-8") == art.text + "\n"
 
 
-def wait_for_result(app, window: MainWindow, timeout: float = 5.0) -> None:
-    deadline = time.monotonic() + timeout
-    while window._result is None and time.monotonic() < deadline:
-        app.processEvents()
-        time.sleep(0.01)
-    app.processEvents()
-    assert window._result is not None
-
-
 def test_charset_preset_ui_and_custom_sync(app, tmp_path) -> None:
-    QSettings.setDefaultFormat(QSettings.Format.IniFormat)
-    QSettings.setPath(
-        QSettings.Format.IniFormat,
-        QSettings.UserScope,
-        str(tmp_path / "settings"),
-    )
-    QSettings().clear()
+    configure_test_settings(tmp_path)
 
     window = MainWindow()
     try:
         window.show()
         wait_for_result(app, window)
-        window.charset_preset_combo.setCurrentIndex(window.charset_preset_combo.findData("braille"))
+        window.settings_panel.charset_preset_combo.setCurrentIndex(
+            window.settings_panel.charset_preset_combo.findData("braille")
+        )
         wait_for_result(app, window)
 
-        assert window.charset_edit.text() == BRAILLE
-        assert window.charset_preset_combo.currentData() == "braille"
+        assert window.settings_panel.charset_edit.text() == BRAILLE
+        assert window.settings_panel.charset_preset_combo.currentData() == "braille"
         assert window._current_settings().charset == BRAILLE
         assert set(window._result.art.text) <= set(BRAILLE + "\n")
-        assert window.preset_combo.currentData() is None
+        assert window.settings_panel.preset_combo.currentData() is None
 
-        window.charset_edit.setText(" .#")
+        window.settings_panel.charset_edit.setText(" .#")
         wait_for_result(app, window)
-        assert window.charset_preset_combo.currentData() is None
+        assert window.settings_panel.charset_preset_combo.currentData() is None
         assert window._current_settings().charset == " .#"
 
-        window.preset_combo.setCurrentIndex(window.preset_combo.findData("cinema"))
+        window.settings_panel.preset_combo.setCurrentIndex(
+            window.settings_panel.preset_combo.findData("cinema")
+        )
         wait_for_result(app, window)
-        assert window.charset_preset_combo.currentData() == "ascii_detailed"
-        assert window.charset_edit.text() == PRESETS["cinema"][1].charset
+        assert window.settings_panel.charset_preset_combo.currentData() == "ascii_detailed"
+        assert window.settings_panel.charset_edit.text() == RENDER_PRESETS["cinema"][1].charset
     finally:
         window.close()
         app.processEvents()

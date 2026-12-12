@@ -22,9 +22,10 @@ def export_png(
     padding: int = 16,
 ) -> None:
     metrics = QFontMetrics(font)
+    lines = art.lines
     line_height = max(1, metrics.lineSpacing())
     text_width = max(
-        (metrics.horizontalAdvance(line) for line in art.lines),
+        (metrics.horizontalAdvance(line) for line in lines),
         default=0,
     )
     width = text_width + padding * 2
@@ -40,7 +41,7 @@ def export_png(
         painter.setFont(font)
         painter.setPen(foreground or QColor("#e8ebf0"))
         first_baseline = padding + metrics.ascent()
-        for row, line in enumerate(art.lines):
+        for row, line in enumerate(lines):
             painter.drawText(
                 QPoint(padding, first_baseline + row * line_height),
                 line,

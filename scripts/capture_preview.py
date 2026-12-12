@@ -47,16 +47,20 @@ def main() -> None:
     window = MainWindow()
     window.resize(1440, 960)
     window.show()
-    window.preset_combo.setCurrentIndex(window.preset_combo.findData("universal"))
-    window.columns_field.spin_box.setValue(DEMO_COLUMNS)
-    window.font_size.setValue(9)
-    window.font_preset_combo.setCurrentIndex(window.font_preset_combo.findData("monospace"))
-    window.charset_preset_combo.setCurrentIndex(
-        window.charset_preset_combo.findData("ascii_detailed")
+    window.settings_panel.preset_combo.setCurrentIndex(
+        window.settings_panel.preset_combo.findData("universal")
     )
-    window.contrast_field.spin_box.setValue(1.05)
-    window.gamma_field.spin_box.setValue(0.75)
-    window.cutoff_field.spin_box.setValue(0.0)
+    window.settings_panel.columns_field.spin_box.setValue(DEMO_COLUMNS)
+    window.settings_panel.font_size.setValue(9)
+    window.settings_panel.font_preset_combo.setCurrentIndex(
+        window.settings_panel.font_preset_combo.findData("monospace")
+    )
+    window.settings_panel.charset_preset_combo.setCurrentIndex(
+        window.settings_panel.charset_preset_combo.findData("ascii_detailed")
+    )
+    window.settings_panel.contrast_field.spin_box.setValue(1.05)
+    window.settings_panel.gamma_field.spin_box.setValue(0.75)
+    window.settings_panel.cutoff_field.spin_box.setValue(0.0)
     window.processed_checkbox.setChecked(False)
     wait_for_result(application, window)
 

@@ -1,9 +1,8 @@
 from __future__ import annotations
 
-import time
+from tests.support import configure_test_settings, wait_for_result
 
-from PySide6.QtCore import QSettings
-
+import ascii_live.main_window as main_window_module
 from ascii_live.app import application_icon
 from ascii_live.main_window import MainWindow
 
@@ -16,22 +15,11 @@ def test_application_icon_resource(app) -> None:
 
 
 def test_builtin_landscape_loads_on_startup(app, tmp_path) -> None:
-    QSettings.setDefaultFormat(QSettings.Format.IniFormat)
-    QSettings.setPath(
-        QSettings.Format.IniFormat,
-        QSettings.UserScope,
-        str(tmp_path / "settings"),
-    )
-    QSettings().clear()
-
+    configure_test_settings(tmp_path)
     window = MainWindow()
     try:
         window.show()
-        deadline = time.monotonic() + 5.0
-        while window._result is None and time.monotonic() < deadline:
-            app.processEvents()
-            time.sleep(0.01)
-
+        wait_for_result(app, window)
         assert window._result is not None
         assert not window.windowIcon().isNull()
         assert not window.windowIcon().pixmap(32, 32).isNull()
@@ -43,6 +31,21 @@ def test_builtin_landscape_loads_on_startup(app, tmp_path) -> None:
         assert window._last_directory != str(window._source_path.parent)
         assert window.ascii_view.toPlainText() == window._result.art.text
         assert window.export_png_action.isEnabled()
+    finally:
+        window.close()
+        app.processEvents()
+
+
+def test_missing_builtin_landscape_is_nonfatal(app, tmp_path, monkeypatch) -> None:
+    configure_test_settings(tmp_path)
+    monkeypatch.setattr(main_window_module, "files", lambda package: tmp_path)
+    monkeypatch.setattr(main_window_module.QMessageBox, "critical", lambda *args: None)
+    window = MainWindow()
+    try:
+        assert window._image is None
+        assert window._result is None
+        assert window.statusBar().currentMessage() == "Демонстрация недоступна."
+        assert not window.export_text_action.isEnabled()
     finally:
         window.close()
         app.processEvents()
