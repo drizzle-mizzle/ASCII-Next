@@ -5,14 +5,14 @@ from importlib.resources import as_file, files
 from pathlib import Path
 
 from PIL import Image
-from PySide6.QtCore import QByteArray, QSettings, Qt, QTimer
+from PySide6.QtCore import QByteArray, QSettings, QSize, Qt, QTimer
 from PySide6.QtGui import (
     QAction,
     QCloseEvent,
     QDragEnterEvent,
     QDropEvent,
     QFont,
-    QFontDatabase,
+    QFontInfo,
     QGuiApplication,
     QImage,
 )
@@ -37,13 +37,17 @@ from PySide6.QtWidgets import (
     QSplitter,
     QStyle,
     QToolBar,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
 
+from .charsets import CHARSET_PRESETS, charset_preset_key
 from .controls import SliderField
 from .engine import calculate_grid
 from .exporters import export_png, export_text
+from .fonts import FONT_PRESETS, matching_font_preset, resolve_font
+from .icons import crop_icon
 from .image_io import load_image
 from .image_view import ImageView
 from .models import (
@@ -210,8 +214,17 @@ class MainWindow(QMainWindow):
         )
         format_form.addRow("Ширина", self.columns_field)
 
+        self.font_preset_combo = QComboBox()
+        self.font_preset_combo.addItem("Пользовательский", None)
+        for key, preset in FONT_PRESETS.items():
+            self.font_preset_combo.addItem(preset.title, key)
+        self.font_preset_combo.setAccessibleName("Пресет шрифта")
+        format_form.addRow("Пресет шрифта", self.font_preset_combo)
+
         self.font_combo = QFontComboBox()
-        self.font_combo.setFontFilters(QFontComboBox.FontFilter.MonospacedFonts)
+        self.font_combo.setFontFilters(QFontComboBox.FontFilter.AllFonts)
+        self.font_combo.setToolTip("Можно выбрать любой установленный шрифт")
+        self.font_combo.setAccessibleName("Семейство шрифта")
         format_form.addRow("Шрифт", self.font_combo)
 
         self.font_size = QSpinBox()
@@ -220,10 +233,31 @@ class MainWindow(QMainWindow):
         self.font_size.setSuffix(" pt")
         format_form.addRow("Размер", self.font_size)
 
+        self.font_notice_label = QLabel(
+            "Пропорциональный шрифт: колонки могут быть неровными, "
+            "сетка приблизительна."
+        )
+        self.font_notice_label.setObjectName("fontNoticeLabel")
+        self.font_notice_label.setAccessibleName("Предупреждение о шрифте")
+        self.font_notice_label.setWordWrap(True)
+        self.font_notice_label.setVisible(False)
+        format_form.addRow("", self.font_notice_label)
+
+        self.charset_preset_combo = QComboBox()
+        self.charset_preset_combo.addItem("Пользовательский", None)
+        for key, (title, _) in CHARSET_PRESETS.items():
+            self.charset_preset_combo.addItem(title, key)
+        self.charset_preset_combo.setToolTip(
+            "Готовый набор символов, упорядоченный от тёмного к светлому"
+        )
+        self.charset_preset_combo.setAccessibleName("Набор символов")
+        format_form.addRow("Набор", self.charset_preset_combo)
+
         self.charset_edit = QLineEdit()
         self.charset_edit.setClearButtonEnabled(True)
         self.charset_edit.setToolTip("Символы от тёмного к светлому")
-        format_form.addRow("Набор", self.charset_edit)
+        self.charset_edit.setAccessibleName("Строка символов")
+        format_form.addRow("Символы", self.charset_edit)
 
         self.grid_checkbox = QCheckBox("Показывать сетку на оригинале")
         self.grid_checkbox.setChecked(True)
@@ -294,6 +328,16 @@ class MainWindow(QMainWindow):
         self.original_size_label.setObjectName("mutedLabel")
         original_header.addWidget(self.original_size_label)
         original_header.addStretch(1)
+        self.crop_button = QToolButton()
+        self.crop_button.setObjectName("cropButton")
+        self.crop_button.setIcon(crop_icon())
+        self.crop_button.setIconSize(QSize(18, 18))
+        self.crop_button.setFixedSize(34, 32)
+        self.crop_button.setCheckable(True)
+        self.crop_button.setEnabled(False)
+        self.crop_button.setToolTip("Кадрировать: перетащите рамку или её края")
+        self.crop_button.setAccessibleName("Кадрировать изображение")
+        original_header.addWidget(self.crop_button)
         fit_button = QPushButton("Вписать")
         fit_button.clicked.connect(self._fit_original)
         original_header.addWidget(fit_button)
@@ -363,44 +407,114 @@ class MainWindow(QMainWindow):
         ):
             field.valueChanged.connect(self._on_parameter_changed)
 
-        self.charset_edit.textChanged.connect(self._on_parameter_changed)
+        self.charset_preset_combo.currentIndexChanged.connect(
+            self._charset_preset_selected
+        )
+        self.charset_edit.textChanged.connect(self._on_charset_changed)
         self.autocontrast_checkbox.toggled.connect(self._on_parameter_changed)
         self.invert_checkbox.toggled.connect(self._on_parameter_changed)
         self.grid_checkbox.toggled.connect(self.image_view.set_grid_visible)
+        self.font_preset_combo.currentIndexChanged.connect(self._font_preset_selected)
         self.font_combo.currentFontChanged.connect(self._on_font_changed)
         self.font_size.valueChanged.connect(self._on_font_changed)
+        self.crop_button.toggled.connect(self._crop_toggled)
+        self.image_view.cropChanged.connect(self._crop_changed)
 
     def _initialize_font(self) -> None:
-        families = set(QFontDatabase.families())
-        preferred = (
-            "Cascadia Mono",
-            "JetBrains Mono",
-            "Consolas",
-            "DejaVu Sans Mono",
-            "Liberation Mono",
-            "Courier New",
-        )
-        family = next((name for name in preferred if name in families), "monospace")
-        font = QFont(family, 11)
-        font.setStyleHint(QFont.StyleHint.Monospace)
-        self.font_combo.setCurrentFont(font)
+        # Signals are connected later, so select the initial family explicitly.
+        self.font_combo.setCurrentFont(resolve_font(FONT_PRESETS["monospace"]))
+        self._sync_font_preset("monospace")
         self._update_ascii_font()
 
+    def _font_preset_matches(self, key: str | None, family: str) -> bool:
+        return (
+            key in FONT_PRESETS
+            and resolve_font(FONT_PRESETS[key]).family().casefold()
+            == family.casefold()
+        )
+
+    def _sync_font_preset(self, preferred_key: str | None = None) -> None:
+        family = self.font_combo.currentFont().family()
+        if self._font_preset_matches(preferred_key, family):
+            key = preferred_key
+        elif self._font_preset_matches(self.font_preset_combo.currentData(), family):
+            key = self.font_preset_combo.currentData()
+        else:
+            key = matching_font_preset(family)
+        index = self.font_preset_combo.findData(key)
+        self.font_preset_combo.blockSignals(True)
+        self.font_preset_combo.setCurrentIndex(max(0, index))
+        self.font_preset_combo.blockSignals(False)
+        if key in FONT_PRESETS:
+            preset = FONT_PRESETS[key]
+            self.font_preset_combo.setToolTip(
+                f"{preset.description}\nИспользуется: {family}"
+            )
+        else:
+            self.font_preset_combo.setToolTip(
+                "Выбрано отдельное установленное семейство шрифта"
+            )
+
+    def _font_preset_selected(self) -> None:
+        if self._loading_controls:
+            return
+        key = self.font_preset_combo.currentData()
+        if key not in FONT_PRESETS:
+            return
+        # Let QFontComboBox process the change even before its first show.
+        self.font_combo.setCurrentFont(resolve_font(FONT_PRESETS[key]))
+        self._sync_font_preset(key)
+        self._on_font_changed()
+
     def _on_font_changed(self, *args) -> None:
+        self._sync_font_preset()
         self._update_ascii_font()
         self._schedule_render()
 
     def _update_ascii_font(self) -> None:
         font = QFont(self.font_combo.currentFont())
         font.setPointSize(self.font_size.value())
-        font.setStyleHint(QFont.StyleHint.Monospace)
         self.ascii_view.setFont(font)
+        self.font_notice_label.setVisible(not QFontInfo(font).fixedPitch())
 
     def _on_parameter_changed(self, *args) -> None:
         if self._loading_controls:
             return
         self._mark_custom_preset()
         self._update_dynamic_enabled()
+        self._schedule_render()
+
+    def _sync_charset_preset(self) -> None:
+        key = charset_preset_key(self.charset_edit.text())
+        index = self.charset_preset_combo.findData(key)
+        self.charset_preset_combo.blockSignals(True)
+        self.charset_preset_combo.setCurrentIndex(max(0, index))
+        self.charset_preset_combo.blockSignals(False)
+
+    def _on_charset_changed(self) -> None:
+        self._sync_charset_preset()
+        self._on_parameter_changed()
+
+    def _charset_preset_selected(self) -> None:
+        if self._loading_controls:
+            return
+        key = self.charset_preset_combo.currentData()
+        if key in CHARSET_PRESETS:
+            self.charset_edit.setText(CHARSET_PRESETS[key][1])
+
+    def _crop_toggled(self, enabled: bool) -> None:
+        self.image_view.set_crop_enabled(enabled)
+        if self._image is None:
+            return
+        if enabled:
+            self.statusBar().showMessage(
+                "Перетащите рамку, её края или нарисуйте новую область", 5000
+            )
+        else:
+            self.statusBar().showMessage("Используется всё изображение", 2500)
+
+    def _crop_changed(self) -> None:
+        self._update_original_size_label()
         self._schedule_render()
 
     def _mark_custom_preset(self) -> None:
@@ -476,7 +590,38 @@ class MainWindow(QMainWindow):
 
     def _cell_aspect(self) -> float:
         metrics = self.ascii_view.fontMetrics()
-        return metrics.horizontalAdvance("M") / max(1, metrics.lineSpacing())
+        if QFontInfo(self.ascii_view.font()).fixedPitch():
+            character_width = metrics.horizontalAdvance("M")
+        else:
+            # A proportional font has no true cell width; use a stable estimate.
+            character_width = max(1, metrics.averageCharWidth())
+        return character_width / max(1, metrics.lineSpacing())
+
+    def _render_source(self) -> Image.Image:
+        if self._image is None:
+            raise ValueError("Изображение не загружено.")
+        crop_box = self.image_view.crop_box()
+        return self._image.crop(crop_box) if crop_box is not None else self._image
+
+    def _render_source_size(self) -> tuple[int, int]:
+        if self._image is None:
+            raise ValueError("Изображение не загружено.")
+        crop_box = self.image_view.crop_box()
+        if crop_box is None:
+            return self._image.size
+        left, top, right, bottom = crop_box
+        return right - left, bottom - top
+
+    def _update_original_size_label(self) -> None:
+        if self._image is None:
+            self.original_size_label.setText("Изображение не загружено")
+            return
+        text = f"{self._image.width} × {self._image.height} px"
+        crop_box = self.image_view.crop_box()
+        if crop_box is not None:
+            left, top, right, bottom = crop_box
+            text += f" · кроп {right - left} × {bottom - top} px"
+        self.original_size_label.setText(text)
 
     def _schedule_render(self) -> None:
         if self._image is None:
@@ -487,7 +632,7 @@ class MainWindow(QMainWindow):
         self.result_label.setText("Пересчёт…")
         try:
             _, rows = calculate_grid(
-                self._image.size,
+                self._render_source_size(),
                 int(self.columns_field.value()),
                 self._cell_aspect(),
             )
@@ -500,17 +645,18 @@ class MainWindow(QMainWindow):
         if self._image is None:
             return
         try:
+            image = self._render_source()
             settings = self._current_settings()
             settings.validate()
             columns, rows = calculate_grid(
-                self._image.size, settings.columns, self._cell_aspect()
+                image.size, settings.columns, self._cell_aspect()
             )
         except ValueError as error:
             self._on_render_error(str(error))
             return
 
         self.image_view.set_grid(columns, rows)
-        self._render_controller.request(self._image, settings, self._cell_aspect())
+        self._render_controller.request(image, settings, self._cell_aspect())
 
     def _on_result(self, result: RenderResult) -> None:
         self._result = result
@@ -576,8 +722,10 @@ class MainWindow(QMainWindow):
             QImage.Format.Format_RGB888,
         ).copy()
         self.image_view.set_image(qimage)
+        self.crop_button.setChecked(False)
+        self.crop_button.setEnabled(True)
         self.image_view.set_grid_visible(self.grid_checkbox.isChecked())
-        self.original_size_label.setText(f"{image.width} × {image.height} px")
+        self._update_original_size_label()
         self.file_label.setText(path.name)
         self.file_label.setToolTip(str(path))
         self.setWindowTitle(f"{path.name} — ASCII Live")
@@ -665,6 +813,8 @@ class MainWindow(QMainWindow):
         self._last_directory = self._qsettings.value(
             "last_directory", str(Path.home()), type=str
         )
+        font_preset = self._qsettings.value("font_preset", "", type=str)
+        self._sync_font_preset(font_preset or None)
         self._update_ascii_font()
 
         geometry = self._qsettings.value("geometry")
@@ -685,6 +835,7 @@ class MainWindow(QMainWindow):
             json.dumps(self._current_settings().to_dict(), ensure_ascii=False),
         )
         self._qsettings.setValue("font_family", self.ascii_view.font().family())
+        self._qsettings.setValue("font_preset", self.font_preset_combo.currentData())
         self._qsettings.setValue("font_size", self.font_size.value())
         self._qsettings.setValue("grid_visible", self.grid_checkbox.isChecked())
         self._qsettings.setValue("last_directory", self._last_directory)

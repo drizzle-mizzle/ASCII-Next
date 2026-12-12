@@ -1,7 +1,9 @@
 from __future__ import annotations
 
-from PySide6.QtCore import QLineF, QRectF, Qt
-from PySide6.QtGui import QColor, QImage, QPainter, QPen, QPixmap
+import math
+
+from PySide6.QtCore import QLineF, QPointF, QRectF, Qt, Signal
+from PySide6.QtGui import QColor, QImage, QPainter, QPen, QPixmap, QRegion
 from PySide6.QtWidgets import (
     QGraphicsItem,
     QGraphicsPixmapItem,
@@ -49,6 +51,19 @@ class GridOverlay(QGraphicsItem):
 
 
 class ImageView(QGraphicsView):
+    cropChanged = Signal()
+
+    _HANDLE_CURSORS = {
+        "top_left": Qt.CursorShape.SizeFDiagCursor,
+        "bottom_right": Qt.CursorShape.SizeFDiagCursor,
+        "top_right": Qt.CursorShape.SizeBDiagCursor,
+        "bottom_left": Qt.CursorShape.SizeBDiagCursor,
+        "left": Qt.CursorShape.SizeHorCursor,
+        "right": Qt.CursorShape.SizeHorCursor,
+        "top": Qt.CursorShape.SizeVerCursor,
+        "bottom": Qt.CursorShape.SizeVerCursor,
+    }
+
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
         self._scene = QGraphicsScene(self)
@@ -60,6 +75,14 @@ class ImageView(QGraphicsView):
         self._scene.addItem(self._grid)
         self._has_image = False
         self._auto_fit = True
+        self._grid_columns = 0
+        self._grid_rows = 0
+        self._crop_enabled = False
+        self._crop_rect = QRectF()
+        self._crop_drag: str | None = None
+        self._crop_press_scene = QPointF()
+        self._crop_press_rect = QRectF()
+        self._crop_before_drag = QRectF()
 
         self.setBackgroundBrush(QColor("#0c0e12"))
         self.setFrameShape(QGraphicsView.Shape.NoFrame)
@@ -71,22 +94,90 @@ class ImageView(QGraphicsView):
         self.setResizeAnchor(QGraphicsView.ViewportAnchor.AnchorViewCenter)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.setMinimumHeight(220)
+        self.viewport().setMouseTracking(True)
+
+    @property
+    def crop_enabled(self) -> bool:
+        return self._crop_enabled
 
     def set_image(self, image: QImage) -> None:
         pixmap = QPixmap.fromImage(image)
         self._pixmap_item.setPixmap(pixmap)
         rect = QRectF(pixmap.rect())
         self._scene.setSceneRect(rect)
-        self._grid.set_geometry(rect, 0, 0)
         self._has_image = not pixmap.isNull()
         self._auto_fit = True
+        self._grid_columns = 0
+        self._grid_rows = 0
+        self._crop_enabled = False
+        self._crop_rect = QRectF()
+        self._crop_drag = None
+        self._refresh_grid()
+        self.viewport().unsetCursor()
         self.fit_image()
 
     def set_grid(self, columns: int, rows: int) -> None:
-        self._grid.set_geometry(self._scene.sceneRect(), columns, rows)
+        self._grid_columns = columns
+        self._grid_rows = rows
+        self._refresh_grid()
+
+    def _refresh_grid(self) -> None:
+        rect = self._crop_rect if self._crop_enabled else self._scene.sceneRect()
+        self._grid.set_geometry(rect, self._grid_columns, self._grid_rows)
 
     def set_grid_visible(self, visible: bool) -> None:
         self._grid.setVisible(visible)
+
+    def set_crop_enabled(self, enabled: bool) -> None:
+        enabled = enabled and self._has_image
+        if self._crop_enabled == enabled:
+            return
+        self._crop_enabled = enabled
+        self._crop_drag = None
+        if enabled:
+            bounds = self._scene.sceneRect()
+            self._crop_rect = QRectF(
+                bounds.left() + bounds.width() * 0.1,
+                bounds.top() + bounds.height() * 0.1,
+                bounds.width() * 0.8,
+                bounds.height() * 0.8,
+            )
+        else:
+            self._crop_rect = QRectF()
+            self.viewport().unsetCursor()
+        self._refresh_grid()
+        self.viewport().update()
+        self.cropChanged.emit()
+
+    def set_crop_rect(self, rect: QRectF) -> None:
+        """Set a crop rectangle in source-image coordinates."""
+        if not self._crop_enabled:
+            return
+        normalized = rect.normalized().intersected(self._scene.sceneRect())
+        if normalized.width() < 1 or normalized.height() < 1:
+            return
+        if normalized == self._crop_rect:
+            return
+        self._crop_rect = normalized
+        self._refresh_grid()
+        self.viewport().update()
+        self.cropChanged.emit()
+
+    def crop_box(self) -> tuple[int, int, int, int] | None:
+        """Return the selected Pillow crop box, or None for the full image."""
+        if not self._crop_enabled or not self._has_image:
+            return None
+        bounds = self._scene.sceneRect()
+        rect = self._crop_rect.normalized().intersected(bounds)
+        if rect.isEmpty():
+            return None
+        left = max(math.floor(bounds.left()), math.floor(rect.left()))
+        top = max(math.floor(bounds.top()), math.floor(rect.top()))
+        right = min(math.ceil(bounds.right()), math.ceil(rect.right()))
+        bottom = min(math.ceil(bounds.bottom()), math.ceil(rect.bottom()))
+        right = max(left + 1, right)
+        bottom = max(top + 1, bottom)
+        return left, top, right, bottom
 
     def fit_image(self) -> None:
         if not self._has_image:
@@ -100,6 +191,198 @@ class ImageView(QGraphicsView):
             return
         self.resetTransform()
         self._auto_fit = False
+
+    def _viewport_rect(self, scene_rect: QRectF) -> QRectF:
+        top_left = QPointF(self.mapFromScene(scene_rect.topLeft()))
+        bottom_right = QPointF(self.mapFromScene(scene_rect.bottomRight()))
+        return QRectF(top_left, bottom_right)
+
+    def _viewport_crop_rect(self) -> QRectF:
+        return self._viewport_rect(self._crop_rect)
+
+    @staticmethod
+    def _handle_centers(rect: QRectF) -> dict[str, QPointF]:
+        x = rect.left()
+        y = rect.top()
+        middle_x = rect.center().x()
+        middle_y = rect.center().y()
+        right = rect.right()
+        bottom = rect.bottom()
+        return {
+            "top_left": QPointF(x, y),
+            "top": QPointF(middle_x, y),
+            "top_right": QPointF(right, y),
+            "right": QPointF(right, middle_y),
+            "bottom_right": QPointF(right, bottom),
+            "bottom": QPointF(middle_x, bottom),
+            "bottom_left": QPointF(x, bottom),
+            "left": QPointF(x, middle_y),
+        }
+
+    def _handle_at(self, position: QPointF) -> str | None:
+        for name, center in self._handle_centers(self._viewport_crop_rect()).items():
+            hit_rect = QRectF(center.x() - 7, center.y() - 7, 14, 14)
+            if hit_rect.contains(position):
+                return name
+        return None
+
+    def _update_crop_cursor(self, position: QPointF) -> None:
+        handle = self._handle_at(position)
+        if handle is not None:
+            self.viewport().setCursor(self._HANDLE_CURSORS[handle])
+        elif self._viewport_crop_rect().contains(position):
+            self.viewport().setCursor(Qt.CursorShape.SizeAllCursor)
+        else:
+            self.viewport().setCursor(Qt.CursorShape.CrossCursor)
+
+    def _clamp_scene_point(self, point: QPointF) -> QPointF:
+        bounds = self._scene.sceneRect()
+        return QPointF(
+            min(max(point.x(), bounds.left()), bounds.right()),
+            min(max(point.y(), bounds.top()), bounds.bottom()),
+        )
+
+    def _minimum_crop_size(self) -> tuple[float, float]:
+        scale = max(abs(self.transform().m11()), 0.0001)
+        bounds = self._scene.sceneRect()
+        return (
+            min(bounds.width(), max(1.0, 8.0 / scale)),
+            min(bounds.height(), max(1.0, 8.0 / scale)),
+        )
+
+    def _updated_crop_rect(self, scene_position: QPointF) -> QRectF:
+        bounds = self._scene.sceneRect()
+        original = self._crop_press_rect.normalized()
+        minimum_width, minimum_height = self._minimum_crop_size()
+        mode = self._crop_drag
+
+        if mode == "move":
+            delta = scene_position - self._crop_press_scene
+            dx = min(
+                max(delta.x(), bounds.left() - original.left()),
+                bounds.right() - original.right(),
+            )
+            dy = min(
+                max(delta.y(), bounds.top() - original.top()),
+                bounds.bottom() - original.bottom(),
+            )
+            return original.translated(dx, dy)
+
+        if mode == "new":
+            anchor = self._crop_press_scene
+            if scene_position.x() >= anchor.x():
+                left = min(anchor.x(), bounds.right() - minimum_width)
+                right = max(scene_position.x(), left + minimum_width)
+            else:
+                right = max(anchor.x(), bounds.left() + minimum_width)
+                left = min(scene_position.x(), right - minimum_width)
+            if scene_position.y() >= anchor.y():
+                top = min(anchor.y(), bounds.bottom() - minimum_height)
+                bottom = max(scene_position.y(), top + minimum_height)
+            else:
+                bottom = max(anchor.y(), bounds.top() + minimum_height)
+                top = min(scene_position.y(), bottom - minimum_height)
+            return QRectF(QPointF(left, top), QPointF(right, bottom))
+
+        left = original.left()
+        top = original.top()
+        right = original.right()
+        bottom = original.bottom()
+        if mode and "left" in mode:
+            left = min(max(scene_position.x(), bounds.left()), right - minimum_width)
+        if mode and "right" in mode:
+            right = max(min(scene_position.x(), bounds.right()), left + minimum_width)
+        if mode and "top" in mode:
+            top = min(max(scene_position.y(), bounds.top()), bottom - minimum_height)
+        if mode and "bottom" in mode:
+            bottom = max(min(scene_position.y(), bounds.bottom()), top + minimum_height)
+        return QRectF(QPointF(left, top), QPointF(right, bottom))
+
+    def paintEvent(self, event) -> None:
+        super().paintEvent(event)
+        if not self._crop_enabled or not self._has_image:
+            return
+
+        crop_rect = self._viewport_crop_rect()
+        image_rect = self._viewport_rect(self._scene.sceneRect())
+        painter = QPainter(self.viewport())
+        try:
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing, False)
+            outside = QRegion(image_rect.toAlignedRect()).subtracted(
+                QRegion(crop_rect.toAlignedRect())
+            )
+            painter.setClipRegion(outside)
+            painter.fillRect(image_rect, QColor(0, 0, 0, 115))
+            painter.setClipping(False)
+
+            painter.setPen(QPen(QColor(0, 0, 0, 210), 3))
+            painter.drawRect(crop_rect)
+            painter.setPen(QPen(QColor("#f4f6fa"), 1))
+            painter.drawRect(crop_rect)
+            for center in self._handle_centers(crop_rect).values():
+                handle = QRectF(center.x() - 4, center.y() - 4, 8, 8)
+                painter.fillRect(handle, QColor("#f4f6fa"))
+                painter.setPen(QPen(QColor("#252a34"), 1))
+                painter.drawRect(handle)
+        finally:
+            painter.end()
+
+    def mousePressEvent(self, event) -> None:
+        if self._crop_enabled and event.button() == Qt.MouseButton.LeftButton:
+            scene_position = self._clamp_scene_point(
+                self.mapToScene(event.position().toPoint())
+            )
+            image_rect = self._viewport_rect(self._scene.sceneRect())
+            if image_rect.contains(event.position()):
+                handle = self._handle_at(event.position())
+                self._crop_before_drag = QRectF(self._crop_rect)
+                self._crop_press_scene = scene_position
+                if handle is not None:
+                    self._crop_drag = handle
+                    self._crop_press_rect = QRectF(self._crop_rect)
+                elif self._viewport_crop_rect().contains(event.position()):
+                    self._crop_drag = "move"
+                    self._crop_press_rect = QRectF(self._crop_rect)
+                else:
+                    self._crop_drag = "new"
+                    self._crop_press_rect = QRectF()
+                    self._crop_rect = QRectF(scene_position, scene_position)
+                    self._refresh_grid()
+                    self.viewport().update()
+                event.accept()
+                return
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event) -> None:
+        if self._crop_drag is not None:
+            scene_position = self._clamp_scene_point(
+                self.mapToScene(event.position().toPoint())
+            )
+            updated = self._updated_crop_rect(scene_position)
+            if updated != self._crop_rect:
+                self._crop_rect = updated
+                self._refresh_grid()
+                self.viewport().update()
+                self.cropChanged.emit()
+            event.accept()
+            return
+        if self._crop_enabled:
+            self._update_crop_cursor(event.position())
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event) -> None:
+        if self._crop_drag is not None and event.button() == Qt.MouseButton.LeftButton:
+            restore = self._crop_drag == "new" and self._crop_rect.isEmpty()
+            self._crop_drag = None
+            if restore:
+                self._crop_rect = self._crop_before_drag
+                self._refresh_grid()
+                self.viewport().update()
+                self.cropChanged.emit()
+            self._update_crop_cursor(event.position())
+            event.accept()
+            return
+        super().mouseReleaseEvent(event)
 
     def wheelEvent(self, event) -> None:
         if not self._has_image:

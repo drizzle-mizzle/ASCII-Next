@@ -17,3 +17,13 @@ def app():
     application.setApplicationName("ASCII-Live-Tests")
     yield application
     application.processEvents()
+
+
+@pytest.fixture
+def font_families(app):
+    from PySide6.QtGui import QFontDatabase
+
+    families = QFontDatabase.families()
+    if not families:
+        pytest.skip("The offscreen Qt backend has no font database on this system")
+    return families

@@ -22,9 +22,12 @@ def export_png(
     padding: int = 16,
 ) -> None:
     metrics = QFontMetrics(font)
-    character_width = max(1, metrics.horizontalAdvance("M"))
     line_height = max(1, metrics.lineSpacing())
-    width = art.columns * character_width + padding * 2
+    text_width = max(
+        (metrics.horizontalAdvance(line) for line in art.lines),
+        default=0,
+    )
+    width = text_width + padding * 2
     height = art.rows * line_height + padding * 2
     if width * height > 100_000_000:
         raise ValueError("PNG получается слишком большим. Уменьшите ширину ASCII.")

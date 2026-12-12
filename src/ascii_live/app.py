@@ -13,6 +13,9 @@ QToolBar { background: #1d2027; border: 0; spacing: 5px; padding: 7px; }
 QToolButton { padding: 6px 9px; border-radius: 5px; }
 QToolButton:hover { background: #303542; }
 QToolButton:disabled { color: #707683; }
+QToolButton#cropButton { padding: 4px; border: 1px solid transparent; }
+QToolButton#cropButton:hover { border-color: #414959; }
+QToolButton#cropButton:checked { background: #35415e; border-color: #6577e8; }
 QGroupBox {
     border: 1px solid #30343e;
     border-radius: 7px;
@@ -30,6 +33,7 @@ QFrame#dropZone {
 QFrame#previewPanel { background: #101216; border: 1px solid #292d36; border-radius: 5px; }
 QLabel#panelTitle { color: #e6e9ef; font-weight: 600; padding: 4px; }
 QLabel#mutedLabel { color: #8d96a7; }
+QLabel#fontNoticeLabel { color: #d6bc80; font-size: 12px; }
 QPushButton {
     background: #343a48;
     border: 1px solid #414959;

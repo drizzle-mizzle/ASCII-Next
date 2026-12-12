@@ -22,3 +22,24 @@ def test_png_export_creates_readable_image(app, tmp_path) -> None:
     assert not image.isNull()
     assert image.width() > 3
     assert image.height() > 2
+
+
+def test_png_export_fits_the_widest_proportional_text_line(
+    app, tmp_path, font_families
+) -> None:
+    from PySide6.QtGui import QFontMetrics
+
+    from ascii_live.fonts import FONT_PRESETS, resolve_font
+
+    art = AsciiArt("iii\nWWW", 3, 2)
+    font = resolve_font(FONT_PRESETS["steam_reviews"])
+    metrics = QFontMetrics(font)
+    assert metrics.horizontalAdvance("WWW") > metrics.horizontalAdvance("iii")
+    path = tmp_path / "proportional.png"
+
+    export_png(art, font, path, padding=16)
+
+    image = QImage(str(path))
+    assert not image.isNull()
+    assert image.width() == metrics.horizontalAdvance("WWW") + 32
+    assert image.height() == metrics.lineSpacing() * 2 + 32

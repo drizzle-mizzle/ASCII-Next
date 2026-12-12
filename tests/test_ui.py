@@ -9,6 +9,16 @@ from ascii_live.app import apply_dark_theme
 from ascii_live.main_window import MainWindow
 
 
+def configure_test_settings(tmp_path) -> None:
+    QSettings.setDefaultFormat(QSettings.Format.IniFormat)
+    QSettings.setPath(
+        QSettings.Format.IniFormat,
+        QSettings.UserScope,
+        str(tmp_path / "settings"),
+    )
+    QSettings().clear()
+
+
 def wait_for_result(app, window: MainWindow, timeout: float = 5.0) -> None:
     deadline = time.monotonic() + timeout
     while window._result is None and time.monotonic() < deadline:
