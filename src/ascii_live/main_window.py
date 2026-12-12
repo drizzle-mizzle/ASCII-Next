@@ -347,9 +347,9 @@ class MainWindow(QMainWindow):
         self.original_size_label.setObjectName("mutedLabel")
         original_header.addWidget(self.original_size_label)
         original_header.addStretch(1)
-        self.processed_checkbox = QCheckBox("Фильтры")
+        self.processed_checkbox = QCheckBox("Предпросмотр фильтров")
         self.processed_checkbox.setChecked(True)
-        self.processed_checkbox.setAccessibleName("Показывать обработку")
+        self.processed_checkbox.setAccessibleName("Предпросмотр фильтров")
         self.processed_checkbox.setToolTip(
             "Показывать яркость после фильтров поверх оригинала. "
             "Снимите галочку для сравнения с исходником. "

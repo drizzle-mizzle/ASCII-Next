@@ -15,9 +15,9 @@
 
 ## Пример
 
-| Исходный фрагмент | ASCII-арт, экспорт PNG |
+| Исходное изображение | ASCII-арт, экспорт PNG |
 | :---: | :---: |
-| ![Исходный фрагмент](docs/images/example-source.png) | ![Экспортированный ASCII-арт](docs/images/example-ascii.png) |
+| ![Исходное изображение](docs/images/example-source.png) | ![Экспортированный ASCII-арт](docs/images/example-ascii.png) |
 
 ## Запуск из исходников
 
