@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-from PySide6.QtGui import QFont, QFontDatabase
+from PySide6.QtGui import QFont, QFontDatabase, QFontInfo
 
 
 @dataclass(frozen=True, slots=True)
@@ -107,12 +107,13 @@ def resolve_font_family(preset: FontPreset, installed_families: Iterable[str] | 
     if family is not None:
         return family
     if "monospace" in preset.families:
-        return QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont).family()
-    font = QFont()
-    font.setStyleHint(
-        QFont.StyleHint.Serif if "serif" in preset.families else QFont.StyleHint.SansSerif
-    )
-    return font.defaultFamily()
+        font = QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont)
+    else:
+        font = QFont()
+        font.setStyleHint(
+            QFont.StyleHint.Serif if "serif" in preset.families else QFont.StyleHint.SansSerif
+        )
+    return QFontInfo(font).family()
 
 
 def resolve_font(preset: FontPreset) -> QFont:

@@ -104,7 +104,7 @@ def test_selected_font_preset_is_restored(app, tmp_path, font_families) -> None:
 
     second = MainWindow()
     try:
-        assert second.font_preset_combo.currentData() == "steam_reviews"
+        assert second.settings_panel.font_preset_combo.currentData() == "steam_reviews"
         assert second.ascii_view.font().family() == expected
     finally:
         second.close()
