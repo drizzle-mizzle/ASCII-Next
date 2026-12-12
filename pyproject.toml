@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ascii-live"
+version = "0.1.0"
+description = "Cross-platform desktop image to ASCII art converter"
+requires-python = ">=3.11"
+dependencies = [
+    "PySide6-Essentials>=6.7",
+    "numpy>=1.26",
+    "opencv-python-headless>=4.9",
+    "Pillow>=10.4",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pyinstaller>=6.13"]
+
+[project.scripts]
+ascii-live = "ascii_live.app:main"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+ascii_live = ["assets/*.png"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+addopts = "-q"

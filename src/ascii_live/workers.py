@@ -1,0 +1,120 @@
+from __future__ import annotations
+
+import time
+from dataclasses import dataclass
+
+from PIL import Image
+from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal, Slot
+
+from .engine import render_ascii
+from .models import RenderResult, RenderSettings
+
+
+@dataclass(frozen=True, slots=True)
+class RenderRequest:
+    generation: int
+    image: Image.Image
+    settings: RenderSettings
+    cell_aspect: float
+
+
+class WorkerSignals(QObject):
+    succeeded = Signal(object)
+    failed = Signal(object)
+
+
+class RenderTask(QRunnable):
+    def __init__(self, request: RenderRequest) -> None:
+        super().__init__()
+        self.request = request
+        self.signals = WorkerSignals()
+
+    @Slot()
+    def run(self) -> None:
+        started = time.perf_counter()
+        try:
+            art = render_ascii(
+                self.request.image,
+                self.request.settings,
+                self.request.cell_aspect,
+            )
+            elapsed_ms = (time.perf_counter() - started) * 1000.0
+            self.signals.succeeded.emit(
+                (self.request.generation, RenderResult(art, elapsed_ms))
+            )
+        except Exception as error:
+            self.signals.failed.emit((self.request.generation, str(error)))
+
+
+class RenderController(QObject):
+    """Run one task at a time and coalesce pending requests to the newest one."""
+
+    resultReady = Signal(object)
+    renderingError = Signal(str)
+    busyChanged = Signal(bool)
+
+    def __init__(self, parent: QObject | None = None) -> None:
+        super().__init__(parent)
+        self._pool = QThreadPool(self)
+        self._pool.setMaxThreadCount(1)
+        self._generation = 0
+        self._pending: RenderRequest | None = None
+        self._active: RenderTask | None = None
+        self._running = False
+        self._shutting_down = False
+
+    def invalidate(self) -> None:
+        """Discard results that no longer match the controls, without blocking the UI."""
+        self._generation += 1
+        self._pending = None
+
+    def request(
+        self, image: Image.Image, settings: RenderSettings, cell_aspect: float
+    ) -> None:
+        if self._shutting_down:
+            return
+        self._generation += 1
+        self._pending = RenderRequest(self._generation, image, settings, cell_aspect)
+        if not self._running:
+            self._start_pending()
+
+    def _start_pending(self) -> None:
+        if self._pending is None or self._shutting_down:
+            return
+        request = self._pending
+        self._pending = None
+        self._running = True
+        self.busyChanged.emit(True)
+
+        task = RenderTask(request)
+        self._active = task
+        task.signals.succeeded.connect(self._on_succeeded)
+        task.signals.failed.connect(self._on_failed)
+        self._pool.start(task)
+
+    @Slot(object)
+    def _on_succeeded(self, payload: object) -> None:
+        generation, result = payload
+        if generation == self._generation:
+            self.resultReady.emit(result)
+        self._finish_task()
+
+    @Slot(object)
+    def _on_failed(self, payload: object) -> None:
+        generation, message = payload
+        if generation == self._generation:
+            self.renderingError.emit(message)
+        self._finish_task()
+
+    def _finish_task(self) -> None:
+        self._active = None
+        self._running = False
+        if self._pending is not None and not self._shutting_down:
+            self._start_pending()
+        else:
+            self.busyChanged.emit(False)
+
+    def shutdown(self) -> None:
+        self._shutting_down = True
+        self._pending = None
+        self._pool.waitForDone(5000)
