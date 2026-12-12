@@ -4,7 +4,15 @@ import time
 
 from PySide6.QtCore import QSettings
 
+from ascii_live.app import application_icon
 from ascii_live.main_window import MainWindow
+
+
+def test_application_icon_resource(app) -> None:
+    icon = application_icon()
+    assert not icon.isNull()
+    assert not icon.pixmap(16, 16).isNull()
+    assert not icon.pixmap(256, 256).isNull()
 
 
 def test_builtin_landscape_loads_on_startup(app, tmp_path) -> None:
@@ -25,6 +33,8 @@ def test_builtin_landscape_loads_on_startup(app, tmp_path) -> None:
             time.sleep(0.01)
 
         assert window._result is not None
+        assert not window.windowIcon().isNull()
+        assert not window.windowIcon().pixmap(32, 32).isNull()
         assert window._source_path is not None
         assert window._source_path.name == "default_landscape.png"
         assert window.original_size_label.text() == "900 × 560 px"

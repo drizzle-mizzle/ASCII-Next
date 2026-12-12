@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 import sys
+from importlib.resources import as_file, files
 
-from PySide6.QtGui import QColor, QPalette
+from PySide6.QtGui import QColor, QIcon, QPalette
 from PySide6.QtWidgets import QApplication
 
 
@@ -102,11 +103,18 @@ def apply_dark_theme(application: QApplication) -> None:
     application.setStyleSheet(_STYLE)
 
 
+def application_icon() -> QIcon:
+    resource = files("ascii_live").joinpath("assets/icon.png")
+    with as_file(resource) as icon_path:
+        return QIcon(str(icon_path))
+
+
 def main() -> int:
     application = QApplication(sys.argv)
     application.setOrganizationName("ASCII-Live")
     application.setApplicationName("ASCII-Live")
     application.setApplicationDisplayName("ASCII Live")
+    application.setWindowIcon(application_icon())
     apply_dark_theme(application)
 
     from .main_window import MainWindow

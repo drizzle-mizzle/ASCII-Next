@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=ASCII Live
+Comment=Convert images to ASCII art
+Exec=ASCII-Live
+Icon=ascii-live
+Terminal=false
+Type=Application
+Categories=Graphics;

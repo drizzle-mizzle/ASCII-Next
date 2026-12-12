@@ -14,6 +14,7 @@ from PySide6.QtGui import (
     QFont,
     QFontInfo,
     QGuiApplication,
+    QIcon,
     QImage,
 )
 from PySide6.QtWidgets import (
@@ -78,6 +79,9 @@ class MainWindow(QMainWindow):
         self._qsettings = QSettings()
 
         self.setWindowTitle("ASCII Live")
+        resource = files("ascii_live").joinpath("assets/icon.png")
+        with as_file(resource) as icon_path:
+            self.setWindowIcon(QIcon(str(icon_path)))
         self.setMinimumSize(900, 650)
         self.resize(1320, 900)
         self.setAcceptDrops(True)

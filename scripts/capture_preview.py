@@ -7,7 +7,7 @@ from PySide6.QtCore import QSettings
 from PySide6.QtGui import QFontInfo
 from PySide6.QtWidgets import QApplication
 
-from ascii_live.app import apply_dark_theme
+from ascii_live.app import application_icon, apply_dark_theme
 from ascii_live.exporters import export_png, export_text
 from ascii_live.main_window import MainWindow
 
@@ -35,6 +35,7 @@ def main() -> None:
     application = QApplication([])
     application.setOrganizationName("ASCII-Live-Visual")
     application.setApplicationName("ASCII-Live-Visual")
+    application.setWindowIcon(application_icon())
     QSettings.setDefaultFormat(QSettings.Format.IniFormat)
     QSettings.setPath(
         QSettings.Format.IniFormat,

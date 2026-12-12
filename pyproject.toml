@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ascii-live"
-version = "0.2.0"
+version = "0.2.1"
 description = "Cross-platform desktop image to ASCII art converter"
 requires-python = ">=3.11"
 dependencies = [

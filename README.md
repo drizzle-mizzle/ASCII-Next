@@ -1,4 +1,4 @@
-# ASCII Live
+# <img src="src/ascii_live/assets/icon.png" alt="ASCII Live" width="96" valign="middle"> ASCII Live
 
 Кроссплатформенный конвертер изображений в ASCII-арт на Python, PySide6 и OpenCV.
 
@@ -70,6 +70,13 @@ open dist/ASCII-Live.app
 ```
 
 Windows и Linux: один исполняемый файл в формате onefile. macOS: переносимый `.app`-бандл. Установленный Python на целевой системе не требуется.
+
+Windows EXE и macOS-бандл содержат иконку. Для установки иконки и ярлыка в меню Linux:
+
+```bash
+install -Dm644 src/ascii_live/assets/icon.png ~/.local/share/icons/hicolor/512x512/apps/ascii-live.png
+install -Dm644 packaging/ASCII-Live.desktop ~/.local/share/applications/ascii-live.desktop
+```
 
 ## Ограничения
 
