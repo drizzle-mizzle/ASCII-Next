@@ -131,9 +131,9 @@ def test_hover_highlights_a_theme_without_selecting_it(app, tmp_path) -> None:
 def test_png_error_paths_are_english(app, tmp_path) -> None:
     set_language("en")
     art = AsciiArt("##", 2, 1)
-    with pytest.raises(OSError, match="Qt could not save the PNG file"):
+    with pytest.raises(OSError, match="Could not save the PNG file"):
         export_png(art, QFont(), tmp_path / "missing" / "test.png")
     with pytest.raises(OSError, match="Could not write the TXT file"):
         export_text(art, tmp_path / "missing" / "test.txt")
-    with pytest.raises(ValueError, match="PNG dimensions exceed"):
+    with pytest.raises(ValueError, match="The PNG is too large"):
         export_png(art, QFont(), tmp_path / "large.png", padding=20_000)

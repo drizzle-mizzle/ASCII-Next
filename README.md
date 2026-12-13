@@ -8,7 +8,7 @@
 
 Crop images, adjust tone and contrast, and try different character sets in a live preview. Save a single frame or export an animation as a looping GIF.
 
-**[Download for Windows x64](https://github.com/drizzle-mizzle/ASCII-Next/releases/latest/download/ASCII-Next.exe)** · [All releases](https://github.com/drizzle-mizzle/ASCII-Next/releases) · [Build from source](#build-from-source)
+**[Install for Windows x64](https://github.com/drizzle-mizzle/ASCII-Next/releases/latest/download/ASCII-Next-Setup-x64.exe)** · [Portable EXE](https://github.com/drizzle-mizzle/ASCII-Next/releases/latest/download/ASCII-Next.exe) · [All releases](https://github.com/drizzle-mizzle/ASCII-Next/releases) · [Build from source](#build-from-source)
 
 <p align="center">
   <img src="docs/images/ascii-next-live-preview.jpg" alt="The full-color moonlit landscape above its live ASCII preview in ASCII Next" width="820">
@@ -34,6 +34,12 @@ Crop images, adjust tone and contrast, and try different character sets in a liv
 | Source image | Universal preset |
 | :---: | :---: |
 | ![Source image](docs/images/example-source.png) | ![PNG exported from ASCII Next](docs/images/example-ascii.png) |
+
+## Windows updates
+
+The installer extracts libraries once for faster startup. If you have version 1.0 or earlier, download the installer once to get automatic updates. Keep the update option selected during setup to download new versions in the background and install them when you exit. You can change this in **Settings → Updates**.
+
+Windows builds check [GitHub Releases](https://github.com/drizzle-mizzle/ASCII-Next/releases) for a new stable version once a day while the app is running. You can also check manually or cancel a pending update. The app verifies the installer size and SHA-256 against GitHub's release metadata before launching it. The portable EXE asks before downloading setup and leaves the original EXE in place. Source builds do not check for updates.
 
 ## Run from source
 
@@ -70,7 +76,7 @@ CI runs pytest on Ubuntu and Windows with Python 3.11 and 3.12. Ruff runs on Ubu
 
 ## Build from source
 
-The release includes a standalone Windows x64 executable and its SHA-256 checksum. Use the development environment above to build for your operating system and architecture.
+The release includes a Windows x64 installer, a portable executable and SHA-256 checksums. Use the development environment above to build for your operating system and architecture.
 
 ```bash
 uv run --no-sync pyinstaller --noconfirm --clean ascii_next.spec

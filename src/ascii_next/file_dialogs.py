@@ -42,6 +42,7 @@ def image_export_options(
     duration: float | None = None,
 ) -> ImageExportOptions | None:
     dialog = QDialog(parent)
+    dialog.setMinimumWidth(360)
     dialog.setWindowTitle(title)
     layout = QVBoxLayout(dialog)
     if duration is not None:

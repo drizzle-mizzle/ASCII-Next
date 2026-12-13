@@ -6,11 +6,13 @@ from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
     QFormLayout,
+    QGroupBox,
     QLabel,
     QPushButton,
     QVBoxLayout,
 )
 
+from . import __version__
 from .controls import enable_combo_hover
 from .i18n import tr
 from .themes import THEME_NAMES, theme_name
@@ -55,6 +57,31 @@ class AppSettingsDialog(QDialog):
         form.addRow("", explanation)
         layout.addLayout(form)
 
+        if parent.updates is not None:
+            updates = parent.updates
+            group = QGroupBox(tr("Обновления"))
+            controls = QVBoxLayout(group)
+            self.check_updates = QCheckBox(tr("Проверять обновления автоматически"))
+            self.check_updates.setChecked(updates.enabled)
+            controls.addWidget(self.check_updates)
+            self.install_updates = QCheckBox(tr("Скачивать обновления и устанавливать при выходе"))
+            self.install_updates.setChecked(updates.automatic)
+            self.install_updates.setEnabled(updates.enabled)
+            self.check_updates.toggled.connect(self.install_updates.setEnabled)
+            if updates.installed:
+                controls.addWidget(self.install_updates)
+            self.update_status = QLabel()
+            self.update_status.setWordWrap(True)
+            self.update_status.setObjectName("mutedLabel")
+            controls.addWidget(self.update_status)
+            self.update_button = QPushButton()
+            self.update_button.clicked.connect(updates.action)
+            controls.addWidget(self.update_button)
+            layout.addWidget(group)
+            updates.changed.connect(self._update_status)
+            self._update_status()
+            self.accepted.connect(self._save_updates)
+
         self.about_button = QPushButton(tr("О программе"))
         self.about_button.clicked.connect(parent.show_about)
         layout.addWidget(self.about_button)
@@ -67,6 +94,16 @@ class AppSettingsDialog(QDialog):
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
+
+    def _update_status(self) -> None:
+        updates = self.parent().updates
+        self.update_status.setText(updates.message or tr("Версия") + f" {__version__}")
+        self.update_button.setText(updates.action_text())
+
+    def _save_updates(self) -> None:
+        self.parent().updates.configure(
+            self.check_updates.isChecked(), self.install_updates.isChecked()
+        )
 
     @property
     def selected_language(self) -> str:

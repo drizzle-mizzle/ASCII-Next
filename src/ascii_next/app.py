@@ -34,7 +34,14 @@ def main() -> int:
 
     window = MainWindow()
     window.show()
-    return application.exec()
+    if sys.platform == "win32" and getattr(sys, "frozen", False):
+        from .updates import WindowsUpdates
+
+        window.updates = WindowsUpdates(window)
+    result = application.exec()
+    if window.updates is not None:
+        window.updates.finish(result == 0)
+    return result
 
 
 if __name__ == "__main__":

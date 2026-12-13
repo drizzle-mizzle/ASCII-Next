@@ -81,6 +81,7 @@ def _file_filter() -> str:
 class MainWindow(QMainWindow):
     def __init__(self) -> None:
         super().__init__()
+        self.updates = None
         self._image: Image.Image | None = None
         self._scaled_frame: Image.Image | None = None
         self._source_size: tuple[int, int] | None = None
@@ -356,6 +357,8 @@ class MainWindow(QMainWindow):
 
     def retranslate(self) -> None:
         localize_qt(current_language())
+        if self.updates is not None:
+            self.updates.retranslate()
         self.open_action.setText(tr("Открыть…"))
         self.export_text_action.setText(tr("Сохранить кадр как TXT…"))
         self.export_png_action.setText(tr("Сохранить кадр как PNG…"))

@@ -35,8 +35,18 @@ OutputBaseFilename=ASCII-Next-Setup-x64
 Name: "en"; MessagesFile: "compiler:Default.isl"
 Name: "ru"; MessagesFile: "compiler:Languages\Russian.isl"
 
+[CustomMessages]
+en.AutoUpdate=Download updates from GitHub and install them when I exit ASCII Next
+ru.AutoUpdate=Скачивать обновления с GitHub и устанавливать их при выходе из ASCII Next
+en.Updates=Updates:
+ru.Updates=Обновления:
+
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+Name: "autoupdate"; Description: "{cm:AutoUpdate}"; GroupDescription: "{cm:Updates}"; Check: OfferUpdates
+
+[Registry]
+Root: HKCU; Subkey: "Software\ASCII-Next\ASCII-Next\updates"; ValueType: dword; ValueName: "install"; ValueData: "1"; Tasks: autoupdate; Flags: createvalueifdoesntexist
 
 [Files]
 Source: "{#BundleDir}\{#AppExe}"; DestDir: "{app}"; Flags: ignoreversion
@@ -48,3 +58,10 @@ Name: "{userdesktop}\ASCII Next"; Filename: "{app}\{#AppExe}"; WorkingDir: "{app
 
 [Run]
 Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"; Description: "{cm:LaunchProgram,ASCII Next}"; Flags: nowait postinstall skipifsilent
+
+[Code]
+function OfferUpdates: Boolean;
+begin
+  Result := not WizardSilent and
+    not RegValueExists(HKCU, 'Software\ASCII-Next\ASCII-Next\updates', 'install');
+end;
