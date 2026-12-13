@@ -1,4 +1,4 @@
-# ASCII Live — Project Audit and Implementation Handoff
+# ASCII Next — Project Audit and Implementation Handoff
 
 ## Scope and verification
 
@@ -17,7 +17,7 @@ The existing working tree must be preserved. An implementing agent must not use 
 
 ## Executive assessment
 
-ASCII Live has a solid small-application foundation: immutable settings objects, a Qt-independent rendering engine, bounded worker pools, latest-request-wins rendering, one-frame-at-a-time decoding, useful tests, and consistent formatting. The comment style is generally concise and useful; a wholesale comment cleanup is unnecessary.
+ASCII Next has a solid small-application foundation: immutable settings objects, a Qt-independent rendering engine, bounded worker pools, latest-request-wins rendering, one-frame-at-a-time decoding, useful tests, and consistent formatting. The comment style is generally concise and useful; a wholesale comment cleanup is unnecessary.
 
 The main risks are not formatting problems. They are:
 
@@ -141,7 +141,7 @@ Core models and decoders currently construct localized Russian-source strings. T
 The current flat package was reasonable initially. With animation, dialogs, widgets, themes, and presets, clear domains have emerged. A moderate structure is now preferable:
 
 ```text
-src/ascii_live/
+src/ascii_next/
     app.py
     main_window.py
     core/

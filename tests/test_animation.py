@@ -6,9 +6,9 @@ import pytest
 from PIL import Image
 from tests.support import configure_test_settings, process_events_for, wait_until
 
-import ascii_live.image_io as image_io
-from ascii_live.image_io import GifSource, Mp4Source
-from ascii_live.main_window import MainWindow
+import ascii_next.image_io as image_io
+from ascii_next.image_io import GifSource, Mp4Source
+from ascii_next.main_window import MainWindow
 
 
 def make_gif(path, size=(80, 50), duration=70) -> None:

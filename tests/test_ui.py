@@ -5,10 +5,10 @@ import time
 from PIL import Image, ImageDraw
 from tests.support import configure_test_settings, wait_for_result
 
-import ascii_live.workers as workers
-from ascii_live.app import apply_dark_theme
-from ascii_live.main_window import MainWindow
-from ascii_live.models import AsciiArt
+import ascii_next.workers as workers
+from ascii_next.app import apply_dark_theme
+from ascii_next.main_window import MainWindow
+from ascii_next.models import AsciiArt
 
 
 def test_load_render_update_and_copy(app, tmp_path) -> None:

@@ -6,12 +6,12 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-EXECUTABLE = ROOT / "dist" / "ASCII-Live.exe"
-EXPECTED_TITLE = "Пейзаж с луной — ASCII Live"
+EXECUTABLE = ROOT / "dist" / "ASCII-Next.exe"
+EXPECTED_TITLE = "Пейзаж с луной — ASCII Next"
 WM_CLOSE = 0x0010
 
 
-def ascii_live_window() -> int | None:
+def ascii_next_window() -> int | None:
     user32 = ctypes.windll.user32
     callback_type = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
     found: list[int] = []
@@ -46,7 +46,7 @@ def main() -> None:
         while time.monotonic() < deadline:
             if process.poll() is not None:
                 raise RuntimeError(f"Bundle exited early with code {process.returncode}")
-            hwnd = ascii_live_window()
+            hwnd = ascii_next_window()
             if hwnd is not None:
                 break
             time.sleep(0.25)

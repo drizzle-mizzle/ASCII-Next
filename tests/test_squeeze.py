@@ -4,7 +4,7 @@ from PIL import Image
 from PySide6.QtCore import QRectF
 from tests.support import configure_test_settings, wait_for_result
 
-from ascii_live.main_window import MainWindow
+from ascii_next.main_window import MainWindow
 
 
 def test_squeeze_popup_sliders_crop_and_reset(app, tmp_path) -> None:

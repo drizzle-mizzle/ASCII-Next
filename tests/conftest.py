@@ -4,7 +4,7 @@ import os
 
 import pytest
 
-from ascii_live.i18n import set_language
+from ascii_next.i18n import set_language
 
 
 @pytest.fixture(autouse=True)
@@ -22,8 +22,8 @@ def app():
     from PySide6.QtWidgets import QApplication
 
     application = QApplication.instance() or QApplication([])
-    application.setOrganizationName("ASCII-Live-Tests")
-    application.setApplicationName("ASCII-Live-Tests")
+    application.setOrganizationName("ASCII-Next-Tests")
+    application.setApplicationName("ASCII-Next-Tests")
     yield application
     application.processEvents()
 

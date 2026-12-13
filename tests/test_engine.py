@@ -4,14 +4,14 @@ import numpy as np
 import pytest
 from PIL import Image, ImageDraw
 
-from ascii_live.engine import calculate_grid, render_ascii, render_processed_preview
-from ascii_live.models import (
+from ascii_next.engine import calculate_grid, render_ascii, render_processed_preview
+from ascii_next.models import (
     Algorithm,
     DitherMethod,
     RenderSettings,
     Resampling,
 )
-from ascii_live.presets import RENDER_PRESETS
+from ascii_next.presets import RENDER_PRESETS
 
 
 def gradient_image(width: int = 256, height: int = 128) -> Image.Image:

@@ -18,11 +18,11 @@ from PySide6.QtWidgets import (
 )
 from tests.support import configure_test_settings
 
-import ascii_live.i18n as i18n
-import ascii_live.main_window as main_window_module
-from ascii_live.i18n import current_language, set_language
-from ascii_live.main_window import MainWindow
-from ascii_live.settings_store import SettingsStore
+import ascii_next.i18n as i18n
+import ascii_next.main_window as main_window_module
+from ascii_next.i18n import current_language, set_language
+from ascii_next.main_window import MainWindow
+from ascii_next.settings_store import SettingsStore
 
 
 @pytest.mark.parametrize(
@@ -45,7 +45,7 @@ def test_system_language_mapping(monkeypatch, system_language, expected) -> None
 
 
 def test_all_literal_translation_keys_have_english() -> None:
-    source = Path(__file__).parents[1] / "src" / "ascii_live"
+    source = Path(__file__).parents[1] / "src" / "ascii_next"
     keys = set()
     for path in source.glob("*.py"):
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):

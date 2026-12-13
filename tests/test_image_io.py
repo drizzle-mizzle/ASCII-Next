@@ -3,8 +3,8 @@ from __future__ import annotations
 import pytest
 from PIL import Image
 
-import ascii_live.image_io as image_io
-from ascii_live.image_io import load_image
+import ascii_next.image_io as image_io
+from ascii_next.image_io import load_image
 
 
 def test_exif_orientation_is_applied(tmp_path) -> None:

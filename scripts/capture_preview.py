@@ -7,9 +7,9 @@ from PySide6.QtCore import QSettings
 from PySide6.QtGui import QFontInfo
 from PySide6.QtWidgets import QApplication
 
-from ascii_live.app import application_icon, apply_dark_theme
-from ascii_live.exporters import export_png, export_text
-from ascii_live.main_window import MainWindow
+from ascii_next.app import application_icon, apply_dark_theme
+from ascii_next.exporters import export_png, export_text
+from ascii_next.main_window import MainWindow
 
 ROOT = Path(__file__).resolve().parents[1]
 ARTIFACTS = ROOT / "artifacts"
@@ -32,8 +32,8 @@ def main() -> None:
     IMAGES.mkdir(parents=True, exist_ok=True)
 
     application = QApplication([])
-    application.setOrganizationName("ASCII-Live-Visual")
-    application.setApplicationName("ASCII-Live-Visual")
+    application.setOrganizationName("ASCII-Next-Visual")
+    application.setApplicationName("ASCII-Next-Visual")
     application.setWindowIcon(application_icon())
     QSettings.setDefaultFormat(QSettings.Format.IniFormat)
     QSettings.setPath(
@@ -77,7 +77,7 @@ def main() -> None:
     time.sleep(0.1)
     application.processEvents()
 
-    screenshot_path = IMAGES / "ascii-live-interface.jpg"
+    screenshot_path = IMAGES / "ascii-next-interface.jpg"
     if not window.grab().save(str(screenshot_path)):
         raise RuntimeError("Could not save application screenshot")
     assert window._result is not None

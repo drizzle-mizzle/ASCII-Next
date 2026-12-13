@@ -4,7 +4,7 @@ import pytest
 from PySide6.QtCore import Qt
 from tests.support import configure_test_settings, wait_for_result
 
-from ascii_live.main_window import MainWindow
+from ascii_next.main_window import MainWindow
 
 
 def test_original_and_ascii_zoom_sliders_and_centering(app, tmp_path) -> None:

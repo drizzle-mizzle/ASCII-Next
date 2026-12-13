@@ -1,10 +1,10 @@
-# <img src="src/ascii_live/assets/icon.png" alt="ASCII Live" width="96" valign="middle"> ASCII Live
+# <img src="src/ascii_next/assets/icon.png" alt="ASCII Next" width="96" valign="middle"> ASCII Next – Advanced ASCII Art Generator
 
 Кроссплатформенный редактор изображений и видео с живым ASCII‑превью и гибкой обработкой на Python, PySide6 и OpenCV.
 
 <p align="center">
-  <img src="docs/images/ascii-live-interface.jpg" alt="Основное окно ASCII Live" width="400">
-  <img src="docs/images/ascii-live-crop.jpg" alt="Кадрирование и предпросмотр фильтров в ASCII Live" width="400">
+  <img src="docs/images/ascii-next-interface.jpg" alt="Основное окно ASCII Next" width="400">
+  <img src="docs/images/ascii-next-crop.jpg" alt="Кадрирование и предпросмотр фильтров в ASCII Next" width="400">
 </p>
 
 ## Возможности
@@ -27,7 +27,7 @@
 
 ## Готовая сборка
 
-[Скачать последнюю сборку для Windows x64](https://github.com/drizzle-mizzle/ASCII-Live/releases/latest).
+[Скачать последнюю сборку для Windows x64](https://github.com/drizzle-mizzle/ASCII-Next/releases/latest).
 
 ## Разработка
 
@@ -39,7 +39,7 @@
 py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -e '.[dev]'
-python -m ascii_live
+python -m ascii_next
 ```
 
 ### Linux и macOS
@@ -48,14 +48,14 @@ python -m ascii_live
 python3.12 -m venv .venv
 source .venv/bin/activate
 python -m pip install -e '.[dev]'
-python -m ascii_live
+python -m ascii_next
 ```
 
 Для воспроизводимого окружения с зафиксированными зависимостями используйте `uv`:
 
 ```bash
 uv sync --frozen --extra dev
-uv run python -m ascii_live
+uv run python -m ascii_next
 ```
 
 ### Тесты и проверки
@@ -73,25 +73,25 @@ python -m pre_commit run --all-files
 
 После установки зависимостей для разработки запустите PyInstaller:
 
-### Windows — `dist\ASCII-Live.exe`
+### Windows — `dist\ASCII-Next.exe`
 
 ```powershell
-.\.venv\Scripts\python.exe -m PyInstaller --noconfirm --clean ascii_live.spec
+.\.venv\Scripts\python.exe -m PyInstaller --noconfirm --clean ascii_next.spec
 ```
 
-### Linux — `dist/ASCII-Live`
+### Linux — `dist/ASCII-Next`
 
 ```bash
-.venv/bin/python -m PyInstaller --noconfirm --clean ascii_live.spec
-chmod +x dist/ASCII-Live
-./dist/ASCII-Live
+.venv/bin/python -m PyInstaller --noconfirm --clean ascii_next.spec
+chmod +x dist/ASCII-Next
+./dist/ASCII-Next
 ```
 
-### macOS — `dist/ASCII-Live.app`
+### macOS — `dist/ASCII-Next.app`
 
 ```bash
-.venv/bin/python -m PyInstaller --noconfirm --clean ascii_live.spec
-open dist/ASCII-Live.app
+.venv/bin/python -m PyInstaller --noconfirm --clean ascii_next.spec
+open dist/ASCII-Next.app
 ```
 
 Для запуска сборок Python не требуется. Для Windows и Linux создаётся один исполняемый файл, для macOS — переносимый пакет `.app`.
@@ -99,8 +99,8 @@ open dist/ASCII-Live.app
 ### Ярлык в меню Linux
 
 ```bash
-install -Dm644 src/ascii_live/assets/icon.png ~/.local/share/icons/hicolor/512x512/apps/ascii-live.png
-install -Dm644 packaging/ASCII-Live.desktop ~/.local/share/applications/ascii-live.desktop
+install -Dm644 src/ascii_next/assets/icon.png ~/.local/share/icons/hicolor/512x512/apps/ascii-next.png
+install -Dm644 packaging/ASCII-Next.desktop ~/.local/share/applications/ascii-next.desktop
 ```
 
 ## Ограничения

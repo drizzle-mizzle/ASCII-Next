@@ -8,7 +8,7 @@ from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGING = ROOT / "packaging"
-ASSETS = ROOT / "src" / "ascii_live" / "assets"
+ASSETS = ROOT / "src" / "ascii_next" / "assets"
 ARTIFACTS = ROOT / "artifacts"
 ICO_SIZES = (16, 24, 32, 48, 64, 128, 256)
 
@@ -23,18 +23,18 @@ def main() -> None:
     icon = source.resize((512, 512), Image.Resampling.LANCZOS)
     icon.save(ASSETS / "icon.png", optimize=True)
     icon.save(
-        PACKAGING / "ascii-live.ico",
+        PACKAGING / "ascii-next.ico",
         format="ICO",
         sizes=[(size, size) for size in ICO_SIZES],
     )
     source.resize((1024, 1024), Image.Resampling.LANCZOS).save(
-        PACKAGING / "ascii-live.icns", format="ICNS"
+        PACKAGING / "ascii-next.icns", format="ICNS"
     )
 
     sheet = Image.new("RGBA", (1080, 575), "#222630")
     draw = ImageDraw.Draw(sheet)
     sheet.alpha_composite(icon, (32, 45))
-    draw.text((32, 20), "ASCII Live / 512 px", fill="#e8ebf0")
+    draw.text((32, 20), "ASCII Next / 512 px", fill="#e8ebf0")
     for row, background in enumerate(("#17191f", "#e8ebf0")):
         x = 585
         y = 55 + row * 170
@@ -54,8 +54,8 @@ def main() -> None:
     sheet.convert("RGB").save(ARTIFACTS / "icon-preview.png")
     for path in (
         ASSETS / "icon.png",
-        PACKAGING / "ascii-live.ico",
-        PACKAGING / "ascii-live.icns",
+        PACKAGING / "ascii-next.ico",
+        PACKAGING / "ascii-next.icns",
     ):
         print(f"{path}: {path.stat().st_size} bytes")
 

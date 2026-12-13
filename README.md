@@ -1,12 +1,12 @@
-# <img src="src/ascii_live/assets/icon.png" alt="ASCII Live" width="96" valign="middle"> ASCII Live
+# <img src="src/ascii_next/assets/icon.png" alt="ASCII Next" width="96" valign="middle"> ASCII Next – Advanced ASCII Art Generator
 
 Cross-platform desktop editor for images and video with live ASCII preview and flexible processing, built with Python, PySide6, and OpenCV.
 
 [🇷🇺 Русская версия](README.ru.md)
 
 <p align="center">
-  <img src="docs/images/ascii-live-interface.jpg" alt="ASCII Live main window" width="400">
-  <img src="docs/images/ascii-live-crop.jpg" alt="Cropping and filter preview in ASCII Live" width="400">
+  <img src="docs/images/ascii-next-interface.jpg" alt="ASCII Next main window" width="400">
+  <img src="docs/images/ascii-next-crop.jpg" alt="Cropping and filter preview in ASCII Next" width="400">
 </p>
 
 ## Features
@@ -29,7 +29,7 @@ Cross-platform desktop editor for images and video with live ASCII preview and f
 
 ## Download
 
-[Download the latest Windows x64 build](https://github.com/drizzle-mizzle/ASCII-Live/releases/latest).
+[Download the latest Windows x64 build](https://github.com/drizzle-mizzle/ASCII-Next/releases/latest).
 
 ## Development
 
@@ -41,7 +41,7 @@ Python 3.11 or newer is required. The commands below use Python 3.12.
 py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -e '.[dev]'
-python -m ascii_live
+python -m ascii_next
 ```
 
 ### Linux and macOS
@@ -50,14 +50,14 @@ python -m ascii_live
 python3.12 -m venv .venv
 source .venv/bin/activate
 python -m pip install -e '.[dev]'
-python -m ascii_live
+python -m ascii_next
 ```
 
 For a reproducible environment with locked dependencies, use `uv`:
 
 ```bash
 uv sync --frozen --extra dev
-uv run python -m ascii_live
+uv run python -m ascii_next
 ```
 
 ### Tests and checks
@@ -75,25 +75,25 @@ CI runs Ruff and pytest on Ubuntu and Windows with Python 3.11 and 3.12.
 
 After installing the development dependencies, run PyInstaller:
 
-### Windows — `dist\ASCII-Live.exe`
+### Windows — `dist\ASCII-Next.exe`
 
 ```powershell
-.\.venv\Scripts\python.exe -m PyInstaller --noconfirm --clean ascii_live.spec
+.\.venv\Scripts\python.exe -m PyInstaller --noconfirm --clean ascii_next.spec
 ```
 
-### Linux — `dist/ASCII-Live`
+### Linux — `dist/ASCII-Next`
 
 ```bash
-.venv/bin/python -m PyInstaller --noconfirm --clean ascii_live.spec
-chmod +x dist/ASCII-Live
-./dist/ASCII-Live
+.venv/bin/python -m PyInstaller --noconfirm --clean ascii_next.spec
+chmod +x dist/ASCII-Next
+./dist/ASCII-Next
 ```
 
-### macOS — `dist/ASCII-Live.app`
+### macOS — `dist/ASCII-Next.app`
 
 ```bash
-.venv/bin/python -m PyInstaller --noconfirm --clean ascii_live.spec
-open dist/ASCII-Live.app
+.venv/bin/python -m PyInstaller --noconfirm --clean ascii_next.spec
+open dist/ASCII-Next.app
 ```
 
 No Python installation is required to run the builds. Windows and Linux builds are single-file executables; macOS builds produce a portable `.app` bundle.
@@ -101,8 +101,8 @@ No Python installation is required to run the builds. Windows and Linux builds a
 ### Linux desktop entry
 
 ```bash
-install -Dm644 src/ascii_live/assets/icon.png ~/.local/share/icons/hicolor/512x512/apps/ascii-live.png
-install -Dm644 packaging/ASCII-Live.desktop ~/.local/share/applications/ascii-live.desktop
+install -Dm644 src/ascii_next/assets/icon.png ~/.local/share/icons/hicolor/512x512/apps/ascii-next.png
+install -Dm644 packaging/ASCII-Next.desktop ~/.local/share/applications/ascii-next.desktop
 ```
 
 ## Limitations

@@ -2,9 +2,9 @@ from __future__ import annotations
 
 from tests.support import configure_test_settings, wait_for_result
 
-import ascii_live.main_window as main_window_module
-from ascii_live.app import application_icon
-from ascii_live.main_window import MainWindow
+import ascii_next.main_window as main_window_module
+from ascii_next.app import application_icon
+from ascii_next.main_window import MainWindow
 
 
 def test_application_icon_resource(app) -> None:
@@ -27,7 +27,7 @@ def test_builtin_landscape_loads_on_startup(app, tmp_path) -> None:
         assert window._source_path.name == "default_landscape.png"
         assert window.original_size_label.text() == "900 × 560 px"
         assert window.file_label.text() == "Встроенный пейзаж с луной"
-        assert window.windowTitle() == "Пейзаж с луной — ASCII Live"
+        assert window.windowTitle() == "Пейзаж с луной — ASCII Next"
         assert window._last_directory != str(window._source_path.parent)
         assert window.ascii_view.toPlainText() == window._result.art.text
         assert window.export_png_action.isEnabled()

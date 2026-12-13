@@ -7,10 +7,10 @@ import pytest
 from PIL import Image
 from tests.support import wait_until
 
-import ascii_live.workers as workers
-from ascii_live.engine import RenderCancelled, render_ascii
-from ascii_live.models import Algorithm, RenderSettings
-from ascii_live.workers import RenderController
+import ascii_next.workers as workers
+from ascii_next.engine import RenderCancelled, render_ascii
+from ascii_next.models import Algorithm, RenderSettings
+from ascii_next.workers import RenderController
 
 
 def test_floyd_steinberg_honors_cancellation() -> None:

@@ -109,16 +109,16 @@ def apply_dark_theme(application: QApplication) -> None:
 
 
 def application_icon() -> QIcon:
-    resource = files("ascii_live").joinpath("assets/icon.png")
+    resource = files("ascii_next").joinpath("assets/icon.png")
     with as_file(resource) as icon_path:
         return QIcon(str(icon_path))
 
 
 def main() -> int:
     application = QApplication(sys.argv)
-    application.setOrganizationName("ASCII-Live")
-    application.setApplicationName("ASCII-Live")
-    application.setApplicationDisplayName("ASCII Live")
+    application.setOrganizationName("ASCII-Next")
+    application.setApplicationName("ASCII-Next")
+    application.setApplicationDisplayName("ASCII Next – Advanced ASCII Art Generator")
     application.setWindowIcon(application_icon())
     apply_dark_theme(application)
 

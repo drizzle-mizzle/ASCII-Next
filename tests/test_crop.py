@@ -7,10 +7,10 @@ from PySide6.QtGui import QColor, QImage, QMouseEvent
 from PySide6.QtWidgets import QApplication
 from tests.support import configure_test_settings, wait_for_result
 
-from ascii_live.app import apply_dark_theme
-from ascii_live.engine import calculate_grid
-from ascii_live.image_view import ImageView
-from ascii_live.main_window import MainWindow
+from ascii_next.app import apply_dark_theme
+from ascii_next.engine import calculate_grid
+from ascii_next.image_view import ImageView
+from ascii_next.main_window import MainWindow
 
 
 def send_mouse(

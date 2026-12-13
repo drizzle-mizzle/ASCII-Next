@@ -5,10 +5,10 @@ import numpy as np
 import pytest
 from tests.support import configure_test_settings, wait_for_result
 
-import ascii_live.image_io as image_io
-from ascii_live.image_io import VIDEO_EXTENSIONS, PlaybackSettings, VideoSource, open_animation
-from ascii_live.main_window import MainWindow
-from ascii_live.video_controls import VideoControls
+import ascii_next.image_io as image_io
+from ascii_next.image_io import VIDEO_EXTENSIONS, PlaybackSettings, VideoSource, open_animation
+from ascii_next.main_window import MainWindow
+from ascii_next.video_controls import VideoControls
 
 
 def write_video(path, frames=12) -> None:

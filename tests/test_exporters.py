@@ -2,8 +2,8 @@ from __future__ import annotations
 
 from PySide6.QtGui import QFont, QImage
 
-from ascii_live.exporters import export_png, export_text
-from ascii_live.models import AsciiArt
+from ascii_next.exporters import export_png, export_text
+from ascii_next.models import AsciiArt
 
 
 def test_text_export_uses_utf8_and_final_newline(tmp_path) -> None:
@@ -27,7 +27,7 @@ def test_png_export_creates_readable_image(app, tmp_path) -> None:
 def test_png_export_fits_the_widest_proportional_text_line(app, tmp_path, font_families) -> None:
     from PySide6.QtGui import QFontMetrics
 
-    from ascii_live.fonts import FONT_PRESETS, resolve_font
+    from ascii_next.fonts import FONT_PRESETS, resolve_font
 
     art = AsciiArt("iii\nWWW", 3, 2)
     font = resolve_font(FONT_PRESETS["steam_reviews"])

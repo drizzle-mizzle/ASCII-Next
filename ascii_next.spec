@@ -3,7 +3,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(SPECPATH).resolve()
-VERSION = runpy.run_path(str(ROOT / "src" / "ascii_live" / "__init__.py"))["__version__"]
+VERSION = runpy.run_path(str(ROOT / "src" / "ascii_next" / "__init__.py"))["__version__"]
 
 a = Analysis(
     [str(ROOT / "packaging" / "launcher.py")],
@@ -11,8 +11,8 @@ a = Analysis(
     binaries=[],
     datas=[
         (
-            str(ROOT / "src" / "ascii_live" / "assets"),
-            "ascii_live/assets",
+            str(ROOT / "src" / "ascii_next" / "assets"),
+            "ascii_next/assets",
         )
     ],
     hiddenimports=[],
@@ -31,12 +31,12 @@ if sys.platform == "darwin":
         a.scripts,
         [],
         exclude_binaries=True,
-        name="ASCII-Live",
+        name="ASCII-Next",
         debug=False,
         strip=False,
         upx=False,
         console=False,
-        icon=str(ROOT / "packaging" / "ascii-live.icns"),
+        icon=str(ROOT / "packaging" / "ascii-next.icns"),
     )
     coll = COLLECT(
         exe,
@@ -44,13 +44,13 @@ if sys.platform == "darwin":
         a.datas,
         strip=False,
         upx=False,
-        name="ASCII-Live",
+        name="ASCII-Next",
     )
     app = BUNDLE(
         coll,
-        name="ASCII-Live.app",
-        bundle_identifier="com.asciilive.app",
-        icon=str(ROOT / "packaging" / "ascii-live.icns"),
+        name="ASCII-Next.app",
+        bundle_identifier="com.asciinext.app",
+        icon=str(ROOT / "packaging" / "ascii-next.icns"),
         version=VERSION,
         info_plist={"NSHighResolutionCapable": True},
     )
@@ -61,12 +61,12 @@ else:
         a.binaries,
         a.datas,
         [],
-        name="ASCII-Live",
+        name="ASCII-Next",
         debug=False,
         bootloader_ignore_signals=False,
         strip=False,
         upx=False,
         console=False,
         disable_windowed_traceback=False,
-        icon=str(ROOT / "packaging" / "ascii-live.ico"),
+        icon=str(ROOT / "packaging" / "ascii-next.ico"),
     )

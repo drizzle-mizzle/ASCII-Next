@@ -84,7 +84,7 @@ class MainWindow(QMainWindow):
         self._remember_settings = self._preferences.remember_settings
         set_language(self._preferences.language)
 
-        self.setWindowTitle("ASCII Live")
+        self.setWindowTitle("ASCII Next")
         self.setWindowIcon(application_icon())
         self.setMinimumSize(900, 650)
         self.resize(1320, 900)
@@ -119,7 +119,7 @@ class MainWindow(QMainWindow):
         self._update_export_actions()
 
         saved_directory = self._last_directory
-        resource = files("ascii_live").joinpath("assets/default_landscape.png")
+        resource = files("ascii_next").joinpath("assets/default_landscape.png")
         with as_file(resource) as default_path:
             if not self.load_path(default_path):
                 self.statusBar().showMessage(tr("Демонстрация недоступна."))
@@ -378,7 +378,7 @@ class MainWindow(QMainWindow):
         QMessageBox.about(
             self,
             tr("О программе"),
-            f"<h3>ASCII Live</h3><p>{tr('Продвинутый редактор изображений и видео с живым ASCII‑превью и гибкой обработкой.')}</p>"
+            f"<h3>ASCII Next – Advanced ASCII Art Generator</h3><p>{tr('Продвинутый редактор изображений и видео с живым ASCII‑превью и гибкой обработкой.')}</p>"
             f"<p>{tr('Версия')} {__version__}</p><p>Python · PySide6 · OpenCV</p>",
         )
 
@@ -386,14 +386,14 @@ class MainWindow(QMainWindow):
         if self._is_default_example:
             self.file_label.setText(tr("Встроенный пейзаж с луной"))
             self.file_label.setToolTip(tr("Откройте или перетащите своё изображение или видео"))
-            self.setWindowTitle(tr("Пейзаж с луной — ASCII Live"))
+            self.setWindowTitle(tr("Пейзаж с луной — ASCII Next"))
         elif self._source_path is not None:
             self.file_label.setText(self._source_path.name)
             self.file_label.setToolTip(str(self._source_path))
-            self.setWindowTitle(f"{self._source_path.name} — ASCII Live")
+            self.setWindowTitle(f"{self._source_path.name} — ASCII Next")
         else:
             self.file_label.setText("PNG, JPEG, WebP, BMP, TIFF, GIF, MP4, MOV, MKV, AVI, WebM")
-            self.setWindowTitle("ASCII Live")
+            self.setWindowTitle("ASCII Next")
 
     def _on_processed_toggled(self, visible: bool) -> None:
         self.image_view.set_processed_visible(visible)

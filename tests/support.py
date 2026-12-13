@@ -5,7 +5,7 @@ from collections.abc import Callable
 
 from PySide6.QtCore import QSettings
 
-from ascii_live.main_window import MainWindow
+from ascii_next.main_window import MainWindow
 
 
 def configure_test_settings(tmp_path) -> None:

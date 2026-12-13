@@ -9,7 +9,7 @@ _LANGUAGE = "en"
 _ENGLISH: dict[str, str] = {
     "Демонстрация недоступна.": "The demo is unavailable.",
     "Встроенный пейзаж с луной": "Built-in moonlit landscape",
-    "Пейзаж с луной — ASCII Live": "Moonlit landscape — ASCII Live",
+    "Пейзаж с луной — ASCII Next": "Moonlit landscape — ASCII Next",
     "Откройте или перетащите своё изображение или видео": "Open or drop your own image or video",
     "Открыть…": "Open…",
     "Экспорт TXT": "Export TXT",
@@ -17,7 +17,7 @@ _ENGLISH: dict[str, str] = {
     "Копировать ASCII": "Copy ASCII",
     "Основные действия": "Main actions",
     "Настройки": "Settings",
-    "О программе": "About ASCII Live",
+    "О программе": "About ASCII Next",
     "Перетащите изображение или видео сюда": "Drop an image or video here",
     "Выбрать файл…": "Choose file…",
     "Оригинал": "Source",

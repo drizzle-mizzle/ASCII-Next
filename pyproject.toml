@@ -3,7 +3,7 @@ requires = ["setuptools>=69"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "ascii-live"
+name = "ascii-next"
 dynamic = ["version"]
 description = "Desktop image and video editor with live ASCII preview"
 requires-python = ">=3.11"
@@ -23,19 +23,19 @@ dev = [
 ]
 
 [project.scripts]
-ascii-live = "ascii_live.app:main"
+ascii-next = "ascii_next.app:main"
 
 [tool.setuptools]
 package-dir = {"" = "src"}
 
 [tool.setuptools.dynamic]
-version = {attr = "ascii_live.__version__"}
+version = {attr = "ascii_next.__version__"}
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-ascii_live = ["assets/*.png"]
+ascii_next = ["assets/*.png"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]
@@ -70,10 +70,10 @@ ignore = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"ascii_live.spec" = ["F821"] # имена предоставляет PyInstaller во время сборки
+"ascii_next.spec" = ["F821"] # имена предоставляет PyInstaller во время сборки
 
 [tool.ruff.lint.isort]
-known-first-party = ["ascii_live"]
+known-first-party = ["ascii_next"]
 
 [tool.ruff.format]
 quote-style = "double"

@@ -3,12 +3,12 @@ from __future__ import annotations
 from PIL import Image
 from tests.support import configure_test_settings, wait_for_result
 
-from ascii_live.charsets import CHARSET_PRESETS
-from ascii_live.engine import render_ascii
-from ascii_live.exporters import export_text
-from ascii_live.main_window import MainWindow
-from ascii_live.models import RenderSettings
-from ascii_live.presets import RENDER_PRESETS
+from ascii_next.charsets import CHARSET_PRESETS
+from ascii_next.engine import render_ascii
+from ascii_next.exporters import export_text
+from ascii_next.main_window import MainWindow
+from ascii_next.models import RenderSettings
+from ascii_next.presets import RENDER_PRESETS
 
 BRAILLE = CHARSET_PRESETS["braille"][1]
 
