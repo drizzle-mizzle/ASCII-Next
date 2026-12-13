@@ -4,7 +4,7 @@
 
 [![Проверки кода](https://github.com/drizzle-mizzle/ASCII-Next/actions/workflows/code-style.yml/badge.svg?branch=main)](https://github.com/drizzle-mizzle/ASCII-Next/actions/workflows/code-style.yml)
 
-[English](README.md) · <img src=".github/flag-ru.svg" alt="" width="18" height="12" align="middle"> **Русский**
+[English](README.md) | **Русский** <sup><img src=".github/flag-ru.svg" alt="" width="18" height="12" align="middle"></sup>
 
 Кадрируйте изображение, настраивайте яркость и контраст, пробуйте разные наборы символов и сразу смотрите результат. Сохраните отдельный кадр или экспортируйте анимацию в GIF с повтором.
 
@@ -14,18 +14,22 @@
   <img src="docs/images/ascii-next-live-preview.jpg" alt="Цветной пейзаж с луной и его ASCII-предпросмотр в ASCII Next" width="820">
 </p>
 
+<p align="center">
+  <img src="docs/images/ascii-next-animation-preview.gif" alt="Анимация и её ASCII-предпросмотр одновременно воспроизводятся в ASCII Next" width="680">
+</p>
+
 ## Возможности
 
 - **Преобразование.** Классический режим, дизеринг и контуры. Наборы ASCII, блочных символов и Брайля, собственные символы и выбор шрифта.
 - **Редактирование.** Кадрируйте изображение, меняйте масштаб по каждой оси, сравнивайте результат фильтров с исходником и сохраняйте настройки в пресеты. Доступны три темы оформления.
 - **Воспроизведение.** Открывайте файлы или вставляйте изображения и анимацию из буфера обмена. Настраивайте скорость, частоту кадров и границы фрагмента для видео, GIF, анимированных WebP, APNG и AVIF при наличии декодера.
-- **Экспорт.** Копируйте ASCII-текст, сохраняйте кадр в PNG или TXT либо экспортируйте фрагмент в GIF с повтором и возможностью сохранить прозрачность.
+- **Экспорт.** Копируйте ASCII-текст или сохраняйте его в TXT. Выбирайте разрешение для кадров PNG и зацикленных GIF. Для GIF можно сохранить прозрачность.
 
 ## Примеры
 
-| Кадрирование | Предпросмотр анимации |
+| Исходная анимация | Экспорт в ASCII GIF |
 | :---: | :---: |
-| <img src="docs/images/ascii-next-crop-preview.jpg" alt="Рамка кадрирования вокруг луны и ASCII-предпросмотр выбранной области" width="380"> | <img src="docs/images/ascii-next-animation-preview.gif" alt="Воспроизведение GIF и его ASCII-версии в монохромной теме" width="343"> |
+| <img src="docs/images/femme-source.gif" alt="Исходная цветная анимация с Femme" width="350"> | <img src="docs/images/femme-ascii.gif" alt="Анимация с Femme, экспортированная из ASCII Next в GIF" width="350"> |
 
 | Исходник | Пресет «Универсальный» |
 | :---: | :---: |

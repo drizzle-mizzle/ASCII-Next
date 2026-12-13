@@ -18,6 +18,7 @@ import ascii_next.animation_export as animation_export
 from ascii_next.animation_export import GifExport, export_gif
 from ascii_next.clipboard_media import pasted_media
 from ascii_next.engine import RenderCancelled
+from ascii_next.file_dialogs import ImageExportOptions
 from ascii_next.fonts import FONT_PRESETS, resolve_font
 from ascii_next.image_io import AnimationSource, PlaybackSettings, load_media, open_animation
 from ascii_next.main_window import MainWindow
@@ -218,18 +219,23 @@ def test_animated_webp_has_video_controls_and_exports_from_the_ui(
 
         def capture_options(size, duration):
             options.append((size, duration))
-            return True
+            return ImageExportOptions((256, 192), transparent=True)
+
+        def pick_destination(*args, **kwargs):
+            assert bool(kwargs["options"] & QFileDialog.Option.DontUseNativeDialog) == (
+                sys.platform != "win32"
+            )
+            return str(output), ""
 
         monkeypatch.setattr(window._gif_export, "options", capture_options)
-        monkeypatch.setattr(
-            QFileDialog, "getSaveFileName", lambda *args, **kwargs: (str(output), "")
-        )
+        monkeypatch.setattr(QFileDialog, "getSaveFileName", pick_destination)
         window.save_gif()
         wait_until(app, lambda: not window._gif_export.busy)
         assert output.is_file()
         assert options[0][1] == pytest.approx(0.2)
         with Image.open(output) as gif:
-            assert options[0][0] == gif.size
+            assert gif.size == (256, 192)
+            assert gif.convert("RGBA").getpixel((0, 0))[3] == 0
         assert format_size(output.stat().st_size) in window.statusBar().currentMessage()
         assert window._source_path == source
     finally:

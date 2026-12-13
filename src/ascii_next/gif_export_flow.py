@@ -3,21 +3,13 @@ from __future__ import annotations
 from pathlib import Path
 
 from PySide6.QtCore import QObject, Qt, Signal
-from PySide6.QtWidgets import (
-    QCheckBox,
-    QDialog,
-    QDialogButtonBox,
-    QFileDialog,
-    QLabel,
-    QMainWindow,
-    QMessageBox,
-    QProgressDialog,
-    QVBoxLayout,
-)
+from PySide6.QtWidgets import QFileDialog, QMainWindow, QMessageBox, QProgressDialog
 
 from .animation_export import GifExport, GifExportController, GifExportProgress, GifExportResult
+from .exporters import MAX_GIF_PIXELS
+from .file_dialogs import ImageExportOptions, file_picker_options, image_export_options
 from .i18n import tr
-from .media_labels import format_duration, format_size
+from .media_labels import format_size
 
 
 class GifExportFlow(QObject):
@@ -36,32 +28,10 @@ class GifExportFlow(QObject):
     def busy(self) -> bool:
         return self._controller.busy
 
-    def options(self, size: tuple[int, int], duration: float | None) -> bool | None:
-        dialog = QDialog(self._window)
-        dialog.setWindowTitle(tr("Экспорт GIF"))
-        layout = QVBoxLayout(dialog)
-        width, height = size
-        summary = tr("Размер кадра: {width} × {height} px", width=width, height=height)
-        if duration is not None:
-            summary += "\n" + tr("Длительность: {time}", time=format_duration(duration))
-        layout.addWidget(QLabel(summary))
-        checkbox = QCheckBox(tr("Сохранить прозрачность"))
-        checkbox.setToolTip(tr("Прозрачный фон и сохранение прозрачных областей исходника."))
-        layout.addWidget(checkbox)
-        label = QLabel(
-            tr("GIF поддерживает полную прозрачность. Полупрозрачные пиксели округляются.")
+    def options(self, size: tuple[int, int], duration: float | None) -> ImageExportOptions | None:
+        return image_export_options(
+            self._window, tr("Экспорт GIF"), size, MAX_GIF_PIXELS, gif=True, duration=duration
         )
-        label.setWordWrap(True)
-        layout.addWidget(label)
-        buttons = QDialogButtonBox(
-            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
-        )
-        buttons.button(QDialogButtonBox.StandardButton.Ok).setText(tr("Продолжить"))
-        buttons.button(QDialogButtonBox.StandardButton.Cancel).setText(tr("Отмена"))
-        buttons.accepted.connect(dialog.accept)
-        buttons.rejected.connect(dialog.reject)
-        layout.addWidget(buttons)
-        return checkbox.isChecked() if dialog.exec() == QDialog.DialogCode.Accepted else None
 
     def select_destination(self, suggested: Path) -> Path | None:
         output, _ = QFileDialog.getSaveFileName(
@@ -69,7 +39,7 @@ class GifExportFlow(QObject):
             tr("Экспорт GIF"),
             str(suggested),
             tr("Анимация GIF (*.gif)"),
-            options=QFileDialog.Option.DontUseNativeDialog,
+            options=file_picker_options(),
         )
         return Path(output) if output else None
 

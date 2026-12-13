@@ -265,7 +265,10 @@ _ENGLISH: dict[str, str] = {
     "Анимация GIF (*.gif)": "GIF animation (*.gif)",
     "Экспорт анимации…": "Exporting animation…",
     "Выберите другое имя для экспортируемого GIF.": "Choose a different filename for the exported GIF.",
-    "Размер GIF слишком велик. Уменьшите число столбцов или размер шрифта.": "The GIF is too large. Reduce the column count or font size.",
+    "Размер GIF слишком велик. Уменьшите разрешение.": "The GIF is too large. Reduce the resolution.",
+    "По размеру ASCII-арта": "Fit to ASCII art",
+    "Пропорции ASCII-арта сохраняются.": "The ASCII art keeps its aspect ratio.",
+    "Разрешение слишком велико. Уменьшите ширину или высоту.": "The resolution is too large. Reduce the width or height.",
     "Не удалось создать кадр GIF.": "Could not allocate a GIF frame.",
 }
 

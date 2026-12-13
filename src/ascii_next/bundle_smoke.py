@@ -14,6 +14,7 @@ from PySide6.QtWidgets import QApplication, QDialogButtonBox, QFileDialog
 
 from . import __version__
 from .animation_export import GifExport
+from .exporters import export_png
 from .main_window import MainWindow
 from .models import Algorithm
 from .qt_locale import localize_qt
@@ -45,6 +46,12 @@ def verify_bundle(report: Path) -> int:
     try:
         wait_until(lambda: window._result is not None)
         assert window._is_default_example and not window.windowIcon().isNull()
+        png = report.parent / "export.png"
+        export_png(
+            window._result.art, window.settings_panel.ascii_font(), png, resolution=(320, 200)
+        )
+        with Image.open(png) as saved:
+            assert saved.size == (320, 200)
         font = QFontInfo(window.ascii_view.font())
         assert font.fixedPitch() and font.family()
         localize_qt("ru")
@@ -115,11 +122,13 @@ def verify_bundle(report: Path) -> int:
                 "#F1F1F1",
                 "#080808",
                 True,
+                resolution=(400, 240),
             ),
             duration_known=True,
         )
         wait_until(lambda: not window._gif_export.busy)
         with Image.open(export) as saved:
+            assert saved.size == (400, 240)
             assert saved.n_frames == 2 and saved.convert("RGBA").getpixel((0, 0))[3] == 0
 
         video = report.parent / "60fps.mp4"

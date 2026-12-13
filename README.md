@@ -4,7 +4,7 @@
 
 [![Code quality](https://github.com/drizzle-mizzle/ASCII-Next/actions/workflows/code-style.yml/badge.svg?branch=main)](https://github.com/drizzle-mizzle/ASCII-Next/actions/workflows/code-style.yml)
 
-**English** · <a href="README.ru.md"><img src=".github/flag-ru.svg" alt="" width="18" height="12" align="middle"> Русский</a>
+**English** | [Русский](README.ru.md) <sup><img src=".github/flag-ru.svg" alt="" width="18" height="12" align="middle"></sup>
 
 Crop images, adjust tone and contrast, and try different character sets in a live preview. Save a single frame or export an animation as a looping GIF.
 
@@ -14,18 +14,22 @@ Crop images, adjust tone and contrast, and try different character sets in a liv
   <img src="docs/images/ascii-next-live-preview.jpg" alt="The full-color moonlit landscape above its live ASCII preview in ASCII Next" width="820">
 </p>
 
+<p align="center">
+  <img src="docs/images/ascii-next-animation-preview.gif" alt="The animation and its live ASCII preview playing together in ASCII Next" width="680">
+</p>
+
 ## Features
 
 - **Rendering.** Choose Classic, Dithering, or Edges. Use ASCII, block, Braille, or custom characters with a font of your choice.
 - **Editing.** Crop and scale each axis independently, compare the filtered preview with the source, and save settings as presets. Choose from three interface themes.
 - **Playback.** Open or paste images and animations. Adjust the speed, frame rate, and trim points for video, GIF, animated WebP, APNG, and animated AVIF when the decoder is available.
-- **Export.** Copy the ASCII text, save a frame as PNG or TXT, or export the selected segment as a looping GIF with optional transparency.
+- **Export.** Copy or save ASCII as TXT. Choose a resolution for PNG frames and looping GIFs, with optional transparency for GIF.
 
 ## Examples
 
-| Cropping an image | Live preview of an animation |
+| Original animation | ASCII GIF export |
 | :---: | :---: |
-| <img src="docs/images/ascii-next-crop-preview.jpg" alt="A crop around the moon and its ASCII preview" width="380"> | <img src="docs/images/ascii-next-animation-preview.gif" alt="An animated GIF playing alongside its live ASCII conversion in the ASCII theme" width="343"> |
+| <img src="docs/images/femme-source.gif" alt="The original color animation of Femme" width="350"> | <img src="docs/images/femme-ascii.gif" alt="Femme animation exported from ASCII Next as a GIF" width="350"> |
 
 | Source image | Universal preset |
 | :---: | :---: |

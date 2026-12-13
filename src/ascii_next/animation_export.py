@@ -16,7 +16,13 @@ from PySide6.QtGui import QColor, QFont, QFontMetrics, QImage
 
 from .background import WorkerResults, background_pool, worker_results
 from .engine import RenderCancelled, calculate_grid, render_ascii
-from .exporters import paint_ascii
+from .exporters import (
+    EXPORT_PADDING,
+    MAX_GIF_PIXELS,
+    fit_export_rect,
+    paint_ascii,
+    valid_export_size,
+)
 from .frame_geometry import RelativeCrop, crop_frame, pixel_crop, scale_frame
 from .i18n import tr
 from .image_io import (
@@ -28,9 +34,6 @@ from .image_io import (
     open_animation,
 )
 from .models import RenderSettings
-
-_GIF_PADDING = 16
-_MAX_GIF_PIXELS = 16_000_000
 
 
 @dataclass(frozen=True, slots=True)
@@ -46,6 +49,7 @@ class GifExport:
     transparent: bool
     scale: tuple[float, float] = (1, 1)
     crop: RelativeCrop | None = None
+    resolution: tuple[int, int] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -111,9 +115,10 @@ def _export_frames(
 def gif_canvas_size(request: GifExport, size: tuple[int, int]) -> tuple[int, int]:
     columns, rows = calculate_grid(size, request.render.columns, request.cell_aspect)
     metrics = QFontMetrics(request.font)
-    width = max(metrics.horizontalAdvance(char) for char in request.render.charset) * columns
+    widest_cell = max(metrics.horizontalAdvance(char) for char in request.render.charset)
+    width = max(1, widest_cell) * columns
     height = rows * max(1, metrics.lineSpacing())
-    return width + 2 * _GIF_PADDING, height + 2 * _GIF_PADDING
+    return width + 2 * EXPORT_PADDING, height + 2 * EXPORT_PADDING
 
 
 def _palette(request: GifExport) -> list[int]:
@@ -131,22 +136,26 @@ def _gif_frame(
     image: Image.Image,
     alpha: Image.Image | None,
     canvas: QImage,
+    natural_size: tuple[int, int],
     palette: list[int],
     cancelled: Callable[[], bool] | None,
 ) -> Image.Image:
     art = render_ascii(image, request.render, request.cell_aspect, cancelled=cancelled)
     canvas.fill(Qt.GlobalColor.transparent)
-    paint_ascii(canvas, art, request.font, QColor(request.foreground), _GIF_PADDING)
+    paint_ascii(canvas, art, request.font, QColor(request.foreground), natural_size)
     pixels = np.frombuffer(canvas.constBits(), dtype=np.uint8).reshape(
         canvas.height(), canvas.width(), 4
     )
     mask = Image.fromarray(pixels[:, :, 3])
     if request.transparent:
         if alpha is not None:
-            content_size = (canvas.width() - 2 * _GIF_PADDING, canvas.height() - 2 * _GIF_PADDING)
+            rect = fit_export_rect(
+                (canvas.width(), canvas.height()), natural_size, EXPORT_PADDING
+            ).toAlignedRect()
             stencil = Image.new("L", (canvas.width(), canvas.height()))
             stencil.paste(
-                alpha.resize(content_size, Image.Resampling.LANCZOS), (_GIF_PADDING, _GIF_PADDING)
+                alpha.resize((rect.width(), rect.height()), Image.Resampling.LANCZOS),
+                (rect.x(), rect.y()),
             )
             mask = ImageChops.multiply(mask, stencil)
         mask = mask.point([0] * 128 + [255] * 128)
@@ -191,23 +200,16 @@ def export_gif(
                 first = canvas is None
                 if first:
                     work_size = image.size
-                    width, height = gif_canvas_size(request, work_size)
-                    if not (
-                        0 < width < 65536
-                        and 0 < height < 65536
-                        and width * height <= _MAX_GIF_PIXELS
-                    ):
-                        raise ValueError(
-                            tr(
-                                "Размер GIF слишком велик. Уменьшите число столбцов или размер шрифта."
-                            )
-                        )
-                    canvas = QImage(width, height, QImage.Format.Format_RGBA8888)
+                    natural_size = gif_canvas_size(request, work_size)
+                    size = natural_size if request.resolution is None else request.resolution
+                    if not valid_export_size(size, MAX_GIF_PIXELS):
+                        raise ValueError(tr("Размер GIF слишком велик. Уменьшите разрешение."))
+                    canvas = QImage(*size, QImage.Format.Format_RGBA8888)
                     if canvas.isNull():
                         raise OSError(tr("Не удалось создать кадр GIF."))
                 if image.size != work_size:
                     image = image.resize(work_size, Image.Resampling.LANCZOS)
-                frame = _gif_frame(request, image, alpha, canvas, palette, cancelled)
+                frame = _gif_frame(request, image, alpha, canvas, natural_size, palette, cancelled)
                 if first:
                     blocks, _ = GifImagePlugin.getheader(
                         frame, info={"loop": 0, "optimize": False, **options}

@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import sys
 from dataclasses import replace
 from importlib.resources import files
 from pathlib import Path
@@ -34,7 +33,8 @@ from .charsets import CHARSET_PRESETS, charset_preset_key
 from .clipboard_media import pasted_media
 from .controls import SqueezePopup, ZoomControl
 from .engine import MAX_STILL_PREVIEW_EDGE, calculate_grid
-from .exporters import export_png, export_text
+from .exporters import MAX_PNG_PIXELS, export_png, export_text, png_canvas_size
+from .file_dialogs import file_picker_options, image_export_options
 from .frame_geometry import crop_frame, relative_crop, scale_frame
 from .gif_export_flow import GifExportFlow
 from .i18n import current_language, set_language, tr
@@ -777,17 +777,12 @@ class MainWindow(QMainWindow):
         self.copy_action.setEnabled(enabled)
 
     def open_file(self) -> None:
-        options = (
-            QFileDialog.Option(0)
-            if sys.platform == "win32"
-            else QFileDialog.Option.DontUseNativeDialog
-        )
         path, _ = QFileDialog.getOpenFileName(
             self,
             tr("Открыть изображение или видео"),
             self._last_directory,
             _file_filter(),
-            options=options,
+            options=file_picker_options(),
         )
         if path:
             self.load_path(path)
@@ -1053,14 +1048,19 @@ class MainWindow(QMainWindow):
         except ValueError as error:
             QMessageBox.critical(self, tr("Ошибка экспорта"), str(error))
             return
-        transparency = self._gif_export.options(size, duration)
-        if transparency is None:
+        options = self._gif_export.options(size, duration)
+        if options is None:
             return
         output = self._gif_export.select_destination(suggested)
         if not output or source is not self.animation_player.source:
             return
         self._gif_export.start(
-            replace(request, destination=output, transparent=transparency),
+            replace(
+                request,
+                destination=output,
+                transparent=options.transparent,
+                resolution=options.resolution,
+            ),
             duration_known=duration is not None,
         )
 
@@ -1075,7 +1075,7 @@ class MainWindow(QMainWindow):
             tr("Сохранить ASCII"),
             suggested,
             tr("Текстовый файл (*.txt)"),
-            options=QFileDialog.Option.DontUseNativeDialog,
+            options=file_picker_options(),
         )
         if not path:
             return
@@ -1091,6 +1091,11 @@ class MainWindow(QMainWindow):
             return
         font = self.settings_panel.ascii_font()
         art = self._result.art
+        options = image_export_options(
+            self, tr("Сохранить PNG"), png_canvas_size(art, font), MAX_PNG_PIXELS
+        )
+        if options is None:
+            return
         stem = self._export_stem()
         suggested = str(Path(self._last_directory) / f"{stem}_ascii.png")
         path, _ = QFileDialog.getSaveFileName(
@@ -1098,7 +1103,7 @@ class MainWindow(QMainWindow):
             tr("Сохранить PNG"),
             suggested,
             tr("Изображение PNG (*.png)"),
-            options=QFileDialog.Option.DontUseNativeDialog,
+            options=file_picker_options(),
         )
         if not path:
             return
@@ -1108,7 +1113,7 @@ class MainWindow(QMainWindow):
             )
             return
         try:
-            export_png(art, font, path)
+            export_png(art, font, path, resolution=options.resolution)
         except (OSError, ValueError) as error:
             QMessageBox.critical(self, tr("Ошибка экспорта"), str(error))
             return
