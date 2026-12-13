@@ -1,45 +1,46 @@
-# <img src="src/ascii_next/assets/icon.png" alt="ASCII Next" width="96" valign="middle"> ASCII Next – ASCII Art Generator
+# <img src="src/ascii_next/assets/icon.png" alt="" width="56" align="middle"> ASCII Next
 
-ASCII Next turns images, GIFs, and videos into ASCII art. Preview changes as you edit. Save frames as PNG or TXT and animations as looping GIFs.
+**Turn images and video into ASCII art.**
 
-[Download the latest Windows x64 build](https://github.com/drizzle-mizzle/ASCII-Next/releases/latest).
+[![Code quality](https://github.com/drizzle-mizzle/ASCII-Next/actions/workflows/code-style.yml/badge.svg?branch=main)](https://github.com/drizzle-mizzle/ASCII-Next/actions/workflows/code-style.yml)
 
-[🇷🇺 Русская версия](README.ru.md)
+**English** · <a href="README.ru.md"><img src=".github/flag-ru.svg" alt="" width="18" height="12" align="middle"> Русский</a>
+
+Crop images, adjust tone and contrast, and try different character sets in a live preview. Save a single frame or export an animation as a looping GIF.
+
+**[Download for Windows x64](https://github.com/drizzle-mizzle/ASCII-Next/releases/latest/download/ASCII-Next.exe)** · [All releases](https://github.com/drizzle-mizzle/ASCII-Next/releases) · [Build from source](#build-from-source)
 
 <p align="center">
-  <img src="docs/images/ascii-next-interface.jpg" alt="Moonlit Dark and the preset panel" width="270">
-  <img src="docs/images/ascii-next-crop.jpg" alt="Moonlit Light and cropping" width="270">
-  <img src="docs/images/ascii-next-monochrome.jpg" alt="ASCII theme with glyph controls" width="270">
+  <img src="docs/images/ascii-next-live-preview.jpg" alt="The full-color moonlit landscape above its live ASCII preview in ASCII Next" width="820">
 </p>
 
 ## Features
 
-- Classic, Edges, and Dithering modes with built-in and custom character sets, font choices, and image filters.
-- Live ASCII preview, cropping, axis scaling, and source comparison. Open files or paste images from the clipboard.
-- Playback and trimming for GIF, animated WebP, APNG, animated AVIF when supported by Pillow, and video.
-- Custom presets and three themes. Use ↻ to restore a field to its preset value or **Reset all** to restore the left panel defaults.
-- Copy ASCII, save a frame as PNG or TXT, or export a segment as a looping GIF with optional transparency.
+- **Rendering.** Choose Classic, Dithering, or Edges. Use ASCII, block, Braille, or custom characters with a font of your choice.
+- **Editing.** Crop and scale each axis independently, compare the filtered preview with the source, and save settings as presets. Choose from three interface themes.
+- **Playback.** Open or paste images and animations. Adjust the speed, frame rate, and trim points for video, GIF, animated WebP, APNG, and animated AVIF when the decoder is available.
+- **Export.** Copy the ASCII text, save a frame as PNG or TXT, or export the selected segment as a looping GIF with optional transparency.
 
-## Example
+## Examples
 
-Universal preset.
-
-| Source image | PNG export |
+| Cropping an image | Live preview of an animation |
 | :---: | :---: |
-| ![Source image](docs/images/example-source.png) | ![ASCII art exported as PNG](docs/images/example-ascii.png) |
+| <img src="docs/images/ascii-next-crop-preview.jpg" alt="A crop around the moon and its ASCII preview" width="380"> | <img src="docs/images/ascii-next-animation-preview.gif" alt="An animated GIF playing alongside its live ASCII conversion in the ASCII theme" width="343"> |
 
-## Development
+| Source image | Universal preset |
+| :---: | :---: |
+| ![Source image](docs/images/example-source.png) | ![PNG exported from ASCII Next](docs/images/example-ascii.png) |
 
-The interface uses PySide6. Image and video processing use Pillow and OpenCV.
+## Run from source
 
-Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and run these commands from the repository root.
+The app uses Python and PySide6, with Pillow and OpenCV for media processing. Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and run these commands from the repository root.
 
 ```bash
 uv sync --frozen --extra dev --python 3.12
 uv run --no-sync python -m ascii_next
 ```
 
-### Tests and checks
+### Tests
 
 ```bash
 uv run --no-sync python -m pytest -rs
@@ -47,54 +48,51 @@ uv run --no-sync ruff check .
 uv run --no-sync ruff format --check .
 ```
 
-CI runs pytest on Ubuntu and Windows with Python 3.11 and 3.12, and Ruff on Ubuntu with Python 3.12.
+CI runs pytest on Ubuntu and Windows with Python 3.11 and 3.12. Ruff runs on Ubuntu with Python 3.12.
 
-## Standalone builds
+## Build from source
 
-### Windows — `dist\ASCII-Next.exe`
-
-```powershell
-uv run --no-sync pyinstaller --noconfirm --clean ascii_next.spec
-uv run --no-sync python scripts/verify_windows_bundle.py
-Get-FileHash -Algorithm SHA256 dist/ASCII-Next.exe
-```
-
-### Linux — `dist/ASCII-Next`
+The release includes a standalone Windows x64 executable and its SHA-256 checksum. Use the development environment above to build for your operating system and architecture.
 
 ```bash
 uv run --no-sync pyinstaller --noconfirm --clean ascii_next.spec
-chmod +x dist/ASCII-Next
-./dist/ASCII-Next
 ```
 
-### macOS — `dist/ASCII-Next.app`
+| Platform | Output | Run or verify |
+| --- | --- | --- |
+| Windows | `dist/ASCII-Next.exe` | `uv run --no-sync python scripts/verify_windows_bundle.py` |
+| Linux | `dist/ASCII-Next` | `./dist/ASCII-Next` |
+| macOS | `dist/ASCII-Next.app` | `open dist/ASCII-Next.app` |
 
-```bash
-uv run --no-sync pyinstaller --noconfirm --clean ascii_next.spec
-open dist/ASCII-Next.app
-```
+Standalone builds run without a separate Python installation. Linux builds depend on the target system's glibc and graphics libraries.
 
-No Python installation is required to run the builds. Windows and Linux builds are single-file executables; macOS builds produce a portable `.app` bundle.
+<details>
+<summary>Add ASCII Next to the Linux application menu</summary>
 
-### Linux desktop entry
-
-Install the executable in a directory on your desktop session’s PATH.
+Put the executable on your desktop session's `PATH`, then install the icon and desktop entry.
 
 ```bash
 install -Dm644 src/ascii_next/assets/icon.png ~/.local/share/icons/hicolor/512x512/apps/ascii-next.png
 install -Dm644 packaging/ASCII-Next.desktop ~/.local/share/applications/ascii-next.desktop
 ```
 
-## Limitations
+</details>
 
-- MP4, MOV, MKV, AVI, WebM, M4V, MPG, MPEG, and WMV require a compatible OpenCV decoder. The video timeline assumes constant frame rates, so variable-frame-rate video may trim or play at inaccurate times. Audio is unavailable. The OpenCV video decoder supplies opaque frames.
-- Video and GIF decode with bounded frame buffers. Pillow reads the compressed WebP and AVIF containers into memory, so those formats have a 256 MiB input limit. Decoded animation is limited to 8,192 pixels per edge and about 33.2 MP. The working preview caps the longest edge at 1,280 pixels. Stills are limited to 16,384 pixels per edge, 40 MP, and 256 MiB.
+## Format and preview limits
+
+- Video decoding depends on the available OpenCV codecs. Playback is silent, video frames are opaque, and variable-frame-rate clips may have imprecise trim points.
 - By default, the live preview follows the source timing and slows down when rendering complex frames. A manual FPS setting can skip short frames while preserving longer holds.
-- A stalled decoder can delay application exit.
-- Builds are native to the operating system and architecture on which they are created.
-- Single-file builds unpack their contents into a temporary directory at startup.
-- Linux builds depend on glibc and system graphics libraries. For broader compatibility, build on an older supported LTS distribution.
-- Installers, code signing, macOS notarization, and automatic updates are not provided.
+
+<details>
+<summary>File and frame size limits</summary>
+
+| Input | Limits |
+| --- | --- |
+| Still images | 256 MiB, 40 MP, 16,384 px per side |
+| Video and animated images | 33.2 MP, 8,192 px per side. The preview scales the longer side down to 1,280 px. |
+| WebP and AVIF | 256 MiB. Pillow reads the compressed file into memory. |
+
+</details>
 
 ---
 
