@@ -44,6 +44,20 @@ uv sync --frozen --extra dev --python 3.12
 uv run --no-sync python -m ascii_next
 ```
 
+### Ускорение подготовки тона и Floyd–Steinberg
+
+По умолчанию доступна оптимизированная версия на Python. Чтобы использовать расширение PyO3, установите [Rust](https://rustup.rs/) версии 1.88 или новее с компоновщиком для вашей ОС. После `uv sync` выполните команды из корня проекта.
+
+```bash
+uv pip install --reinstall --no-deps ./native
+uv run --no-sync python -m scripts.benchmark_tone --gif
+uv run --no-sync python -m scripts.benchmark_floyd --gif
+```
+
+При следующем запуске приложение автоматически использует установленное расширение для предпросмотра и экспорта. Переменная окружения `ASCII_NEXT_DISABLE_NATIVE=1` возвращает версию на Python. Чтобы включить Rust в сборку PyInstaller, установите расширение перед сборкой. Если `uv sync` удалит расширение, установите его снова.
+
+Каждый бенчмарк меняет только одну стадию и проверяет точное совпадение трёх реализаций. [Результаты подготовки тона](docs/prepare-tone-benchmarks.ru.md) · [Результаты Floyd–Steinberg](docs/rust-migration-benchmarks.ru.md)
+
 ### Тесты
 
 ```bash
@@ -69,6 +83,33 @@ uv run --no-sync pyinstaller --noconfirm --clean ascii_next.spec
 | macOS | `dist/ASCII-Next.app` | `open dist/ASCII-Next.app` |
 
 Готовые сборки запускаются без установки Python. Для Linux нужны совместимые версии glibc и системных графических библиотек.
+
+### Установщик для Windows x64
+
+Для одного файла загрузки и быстрого запуска соберите установщик. Нужны 64-разрядный Python для Windows x64 и [Inno Setup 6](https://jrsoftware.org/inno-setup/downloads) версии 6.6 или новее. Для ускорения рендера установите расширение Rust перед сборкой.
+
+```bash
+uv run --no-sync python scripts/build_windows_installer.py
+```
+
+Скрипт собирает приложение в отдельной папке, проверяет его запуск и экспорт, затем создаёт `dist/ASCII-Next-Setup-x64.exe` и файл `.sha256`. Если компилятор установлен в нестандартный каталог, передайте `--iscc "путь к ISCC.exe"`.
+
+Установщик распаковывает библиотеки один раз. По умолчанию программа устанавливается в `%LOCALAPPDATA%\Programs\ASCII Next` для текущего пользователя без запроса прав администратора. Запускайте её через меню «Пуск». Ярлык на рабочем столе можно включить при установке. Чтобы обновить приложение, закройте его и запустите новый установщик. Для удаления откройте «Установленные приложения» в параметрах Windows. Настройки и пресеты сохраняются.
+
+### Быстрый запуск в Windows без установки
+
+Чтобы при каждом запуске не тратить время на распаковку библиотек, соберите приложение в папку. Запускайте `dist/ASCII-Next/ASCII-Next.exe`. При переносе копируйте всю папку вместе с `_internal`.
+
+```bash
+uv run --no-sync pyinstaller --noconfirm --clean ascii_next.spec -- --onedir
+uv run --no-sync python scripts/verify_windows_bundle.py dist/ASCII-Next/ASCII-Next.exe
+```
+
+Для [сравнения времени запуска](docs/startup-benchmarks.ru.md) соберите оба варианта из текущих исходников и выполните команду.
+
+```bash
+uv run --no-sync python scripts/benchmark_startup.py dist/ASCII-Next.exe dist/ASCII-Next/ASCII-Next.exe
+```
 
 <details>
 <summary>Добавить ASCII Next в меню приложений Linux</summary>

@@ -44,6 +44,20 @@ uv sync --frozen --extra dev --python 3.12
 uv run --no-sync python -m ascii_next
 ```
 
+### Faster tone mapping and Floyd–Steinberg dithering
+
+The optimized Python implementation works out of the box. To use the optional PyO3 extension, install [Rust](https://rustup.rs/) 1.88 or later with a linker for your platform. Run these commands from the repository root after `uv sync`.
+
+```bash
+uv pip install --reinstall --no-deps ./native
+uv run --no-sync python -m scripts.benchmark_tone --gif
+uv run --no-sync python -m scripts.benchmark_floyd --gif
+```
+
+The app automatically uses the installed extension for preview and export. Set `ASCII_NEXT_DISABLE_NATIVE=1` before launch to use Python. Install the extension before packaging to include it in PyInstaller builds. You may need to reinstall it after running `uv sync` again.
+
+Each benchmark varies one stage at a time, compares the original, optimized Python and Rust implementations, and checks their outputs for exact equality.
+
 ### Tests
 
 ```bash
@@ -69,6 +83,33 @@ uv run --no-sync pyinstaller --noconfirm --clean ascii_next.spec
 | macOS | `dist/ASCII-Next.app` | `open dist/ASCII-Next.app` |
 
 Standalone builds run without a separate Python installation. Linux builds depend on the target system's glibc and graphics libraries.
+
+### Windows x64 installer
+
+To distribute a single download with fast startup, use Windows x64 Python and [Inno Setup 6](https://jrsoftware.org/inno-setup/downloads) 6.6 or later. Install the optional Rust extension before building to include it.
+
+```bash
+uv run --no-sync python scripts/build_windows_installer.py
+```
+
+The script builds a fresh application folder, checks startup and export, then creates `dist/ASCII-Next-Setup-x64.exe` and its `.sha256` file. For a custom compiler location, pass `--iscc "path to ISCC.exe"`.
+
+Setup extracts the libraries once to `%LOCALAPPDATA%\Programs\ASCII Next` by default. It installs for the current user without requesting administrator privileges. Launch the app from the Start menu or opt into a desktop shortcut. To update, close the app and run the new installer. Removing ASCII Next from Installed apps in Windows Settings preserves preferences and presets.
+
+### Faster startup on Windows without installation
+
+Build a folder to skip library extraction on each launch. Run `dist/ASCII-Next/ASCII-Next.exe` and keep the entire folder, including `_internal`, together.
+
+```bash
+uv run --no-sync pyinstaller --noconfirm --clean ascii_next.spec -- --onedir
+uv run --no-sync python scripts/verify_windows_bundle.py dist/ASCII-Next/ASCII-Next.exe
+```
+
+To compare startup times, build both variants from the current source tree and run the benchmark.
+
+```bash
+uv run --no-sync python scripts/benchmark_startup.py dist/ASCII-Next.exe dist/ASCII-Next/ASCII-Next.exe
+```
 
 <details>
 <summary>Add ASCII Next to the Linux application menu</summary>

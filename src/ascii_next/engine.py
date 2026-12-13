@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+import os
 from collections.abc import Callable
 from dataclasses import replace
 
@@ -11,12 +12,44 @@ from PIL import Image
 from .i18n import tr
 from .models import Algorithm, AsciiArt, DitherMethod, RenderSettings, Resampling
 
+_native_floyd_steinberg = None
+_native_prepare_tone = None
+if os.environ.get("ASCII_NEXT_DISABLE_NATIVE") != "1":
+    try:
+        import ascii_next_native
+    except ModuleNotFoundError as error:
+        if error.name != "ascii_next_native":
+            raise
+    else:
+        _native_floyd_steinberg = ascii_next_native.floyd_steinberg
+        _native_prepare_tone = getattr(ascii_next_native, "prepare_tone", None)
+
+# NumPy 1.x promotes f32 + Python float to f64. NumPy 2.x adds in f32.
+_WIDE_ADD = isinstance(np.float32(0) + 0.0, np.float64)
+# Array arithmetic with the float64 scalars from percentile has the opposite rule.
+_WIDE_AUTOCONTRAST = np.result_type(np.empty(0, np.float32), np.float64(0.5)) == np.float64
+
 _RESAMPLING = {
     Resampling.AREA: cv2.INTER_AREA,
     Resampling.LANCZOS: cv2.INTER_LANCZOS4,
     Resampling.NEAREST: cv2.INTER_NEAREST,
 }
-_LUMINANCE_WEIGHTS = np.array([0.2126, 0.7152, 0.0722], dtype=np.float32)
+
+
+def _luminance_lut() -> np.ndarray:
+    """Precompute each byte's contribution with the original float32 operations."""
+    srgb = np.arange(256, dtype=np.float32) / 255.0
+    linear = np.where(
+        srgb <= 0.04045,
+        srgb / 12.92,
+        ((srgb + 0.055) / 1.055) ** 2.4,
+    )
+    weights = np.array([0.2126, 0.7152, 0.0722], dtype=np.float32)
+    return linear[:, None, None] * weights
+
+
+_LUMINANCE_LUT = _luminance_lut()
+_LUMINANCE_LUT.flags.writeable = False
 
 CancellationCheck = Callable[[], bool]
 MAX_STILL_PREVIEW_EDGE = 1400
@@ -49,22 +82,41 @@ def calculate_grid(
     return columns, rows
 
 
+def _resize_rgb(image: Image.Image, settings: RenderSettings, rows: int) -> np.ndarray:
+    rgb = np.asarray(image if image.mode == "RGB" else image.convert("RGB"), dtype=np.uint8)
+    size = (settings.columns, rows)
+    if image.size == size:
+        return rgb
+    return cv2.resize(rgb, size, interpolation=_RESAMPLING[settings.resampling])
+
+
 def _prepare_tone(image: Image.Image, settings: RenderSettings, rows: int) -> np.ndarray:
-    rgb = np.asarray(image.convert("RGB"), dtype=np.uint8)
-    resized = cv2.resize(
-        rgb,
-        (settings.columns, rows),
-        interpolation=_RESAMPLING[settings.resampling],
+    # Non-builtin scalars may change NumPy promotion at individual filter stages.
+    if _native_prepare_tone is None or any(
+        type(value) not in (int, float)
+        for value in (
+            settings.smoothing,
+            settings.local_contrast,
+            settings.sharpness,
+            settings.cutoff,
+            settings.contrast,
+            settings.brightness,
+            settings.gamma,
+        )
+    ):
+        return _prepare_tone_python(image, settings, rows)
+    return _native_prepare_tone(
+        _resize_rgb(image, settings, rows), _LUMINANCE_LUT, settings, _WIDE_AUTOCONTRAST
     )
 
-    srgb = resized.astype(np.float32) / 255.0
-    linear = np.where(
-        srgb <= 0.04045,
-        srgb / 12.92,
-        ((srgb + 0.055) / 1.055) ** 2.4,
-    )
-    luminance = np.sum(linear * _LUMINANCE_WEIGHTS, axis=2, dtype=np.float32)
-    tone = np.power(np.clip(luminance, 0.0, 1.0), 1.0 / 2.2).astype(np.float32)
+
+def _prepare_tone_python(image: Image.Image, settings: RenderSettings, rows: int) -> np.ndarray:
+    weighted = cv2.LUT(_resize_rgb(image, settings, rows), _LUMINANCE_LUT)
+    tone = weighted[:, :, 0] + weighted[:, :, 1]
+    tone += weighted[:, :, 2]
+    del weighted
+    np.clip(tone, 0.0, 1.0, out=tone)
+    np.power(tone, 1.0 / 2.2, out=tone)
 
     if settings.smoothing > 0:
         smoothed = cv2.bilateralFilter(tone, 5, 0.12, 1.0)
@@ -78,21 +130,26 @@ def _prepare_tone(image: Image.Image, settings: RenderSettings, rows: int) -> np
 
     if settings.sharpness > 0:
         blurred = cv2.GaussianBlur(tone, (0, 0), 0.8)
-        tone = np.clip(tone + settings.sharpness * (tone - blurred), 0.0, 1.0)
+        tone = tone + settings.sharpness * (tone - blurred)
+        np.clip(tone, 0.0, 1.0, out=tone)
 
     if settings.autocontrast:
         low, high = np.percentile(tone, [settings.cutoff, 100.0 - settings.cutoff])
         if high - low > 1e-6:
-            tone = np.clip((tone - low) / (high - low), 0.0, 1.0)
+            # Subtraction may promote to float64, depending on NumPy's scalar rules.
+            tone = tone - low
+            tone /= high - low
+            np.clip(tone, 0.0, 1.0, out=tone)
 
     tone = (tone - 0.5) * settings.contrast + 0.5 + settings.brightness
-    tone = np.power(np.clip(tone, 0.0, 1.0), settings.gamma)
+    np.clip(tone, 0.0, 1.0, out=tone)
+    tone = np.power(tone, settings.gamma)
     if settings.posterize_levels:
         levels = settings.posterize_levels
         tone = np.rint(np.clip(tone, 0.0, 1.0) * (levels - 1)) / (levels - 1)
     if settings.invert:
         tone = 1.0 - tone
-    return tone.astype(np.float32)
+    return tone.astype(np.float32, copy=False)
 
 
 def render_processed_preview(
@@ -138,36 +195,58 @@ def _floyd_steinberg(
     strength: float,
     cancelled: CancellationCheck | None = None,
 ) -> np.ndarray:
+    if _native_floyd_steinberg is None or type(strength) not in (int, float):
+        return _floyd_steinberg_python(tone, levels, strength, cancelled)
+    indices = _native_floyd_steinberg(
+        np.asarray(tone, dtype=np.float32), levels, strength, cancelled, wide_add=_WIDE_ADD
+    )
+    if indices is None:
+        raise RenderCancelled
+    return indices
+
+
+def _floyd_steinberg_python(
+    tone: np.ndarray,
+    levels: int,
+    strength: float,
+    cancelled: CancellationCheck | None = None,
+) -> np.ndarray:
     """Serpentine Floyd–Steinberg quantization with adjustable error diffusion."""
-    work = tone.astype(np.float32).copy()
+    work = tone.astype(np.float32, order="C")
     rows, columns = work.shape
-    result = np.zeros((rows, columns), dtype=np.int32)
+    result = np.empty((rows, columns), dtype=np.int32)
     maximum = levels - 1
 
-    for y in range(rows):
+    for y, row in enumerate(work):
         _check_cancelled(cancelled)
-        left_to_right = y % 2 == 0
-        coordinates = range(columns) if left_to_right else range(columns - 1, -1, -1)
-        direction = 1 if left_to_right else -1
+        output = result[y]
+        below = work[y + 1] if y + 1 < rows else None
+        direction = 1 if y % 2 == 0 else -1
+        coordinates = range(columns) if direction == 1 else range(columns - 1, -1, -1)
 
         for x in coordinates:
-            old = float(work[y, x])
-            index = int(np.rint(np.clip(old, 0.0, 1.0) * maximum))
-            result[y, x] = index
+            old = float(row[x])
+            # Round ties to even, but diffuse the error from the unclipped sample.
+            if old <= 0.0:
+                index = 0
+            elif old >= 1.0:
+                index = maximum
+            else:
+                index = round(old * maximum)
+            output[x] = index
             error = (old - index / maximum) * strength
 
             next_x = x + direction
             if 0 <= next_x < columns:
-                work[y, next_x] += error * (7.0 / 16.0)
+                row[next_x] += error * (7.0 / 16.0)
 
-            if y + 1 < rows:
+            if below is not None:
                 behind = x - direction
-                forward = x + direction
                 if 0 <= behind < columns:
-                    work[y + 1, behind] += error * (3.0 / 16.0)
-                work[y + 1, x] += error * (5.0 / 16.0)
-                if 0 <= forward < columns:
-                    work[y + 1, forward] += error * (1.0 / 16.0)
+                    below[behind] += error * (3.0 / 16.0)
+                below[x] += error * (5.0 / 16.0)
+                if 0 <= next_x < columns:
+                    below[next_x] += error * (1.0 / 16.0)
 
     return result
 

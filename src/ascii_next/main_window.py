@@ -859,7 +859,8 @@ class MainWindow(QMainWindow):
         self._update_original_size_label()
         self._update_source_metadata()
         self.result_label.setText(tr("Выполняется преобразование…"))
-        self._schedule_render()
+        # A newly loaded image is ready to render. Only rapid edits need debouncing.
+        self._request_render()
 
     def _set_animation(
         self,

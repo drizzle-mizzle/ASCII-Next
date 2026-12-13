@@ -19,13 +19,17 @@ def application_icon() -> QIcon:
         return QIcon(str(icon_path))
 
 
-def main() -> int:
+def create_application() -> QApplication:
     application = QApplication(sys.argv)
     application.setOrganizationName("ASCII-Next")
     application.setApplicationName("ASCII-Next")
     application.setApplicationDisplayName("ASCII Next")
     application.setWindowIcon(application_icon())
+    return application
 
+
+def main() -> int:
+    application = create_application()
     from .main_window import MainWindow
 
     window = MainWindow()

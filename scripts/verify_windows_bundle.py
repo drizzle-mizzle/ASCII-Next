@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import argparse
 import json
 import runpy
 import subprocess
@@ -7,18 +8,21 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-EXECUTABLE = ROOT / "dist" / "ASCII-Next.exe"
+DEFAULT_EXE = ROOT / "dist" / "ASCII-Next.exe"
 
 
 def main() -> None:
-    if not EXECUTABLE.is_file():
-        raise FileNotFoundError(EXECUTABLE)
+    parser = argparse.ArgumentParser()
+    parser.add_argument("executable", type=Path, nargs="?", default=DEFAULT_EXE)
+    executable = parser.parse_args().executable.resolve()
+    if not executable.is_file():
+        raise FileNotFoundError(executable)
     expected_version = runpy.run_path(str(ROOT / "src/ascii_next/__init__.py"))["__version__"]
     artifacts = ROOT / "artifacts"
     artifacts.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="bundle-smoke-", dir=artifacts) as directory:
         report = Path(directory) / "report.json"
-        process = subprocess.Popen([str(EXECUTABLE), "--bundle-smoke", str(report)], cwd=directory)
+        process = subprocess.Popen([str(executable), "--bundle-smoke", str(report)], cwd=directory)
         try:
             exit_code = process.wait(timeout=90)
         except subprocess.TimeoutExpired:

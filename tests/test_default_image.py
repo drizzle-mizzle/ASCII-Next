@@ -46,6 +46,24 @@ def test_builtin_landscape_loads_on_startup(app, tmp_path) -> None:
         app.processEvents()
 
 
+def test_initial_render_skips_the_edit_delay(app, tmp_path) -> None:
+    configure_test_settings(tmp_path)
+    window = MainWindow()
+    try:
+        # No wall-clock threshold. The request must be queued in the load handler.
+        busy_at_load = []
+        window._media.loaded.connect(
+            lambda _: busy_at_load.append(window._render_controller._running)
+        )
+        wait_for_result(app, window)
+        assert busy_at_load == [True]
+        window._schedule_render()
+        assert window._preview._edit_timer.isActive()
+    finally:
+        window.close()
+        app.processEvents()
+
+
 def test_missing_builtin_landscape_is_nonfatal(app, tmp_path, monkeypatch) -> None:
     configure_test_settings(tmp_path)
     monkeypatch.setattr(main_window_module, "files", lambda package: tmp_path)

@@ -1,9 +1,13 @@
+import argparse
 import runpy
 import sys
 from pathlib import Path
 
 ROOT = Path(SPECPATH).resolve()
 VERSION = runpy.run_path(str(ROOT / "src" / "ascii_next" / "__init__.py"))["__version__"]
+parser = argparse.ArgumentParser()
+parser.add_argument("--onedir", action="store_true", help="Keep libraries next to the executable")
+options = parser.parse_args()
 
 windows_version = None
 if sys.platform == "win32":
@@ -50,19 +54,25 @@ a = Analysis(
 )
 pyz = PYZ(a.pure)
 
-if sys.platform == "darwin":
-    exe = EXE(
-        pyz,
-        a.scripts,
-        [],
-        exclude_binaries=True,
-        name="ASCII-Next",
-        debug=False,
-        strip=False,
-        upx=False,
-        console=False,
-        icon=str(ROOT / "packaging" / "ascii-next.icns"),
-    )
+onedir = sys.platform == "darwin" or options.onedir
+icon = ROOT / "packaging" / ("ascii-next.icns" if sys.platform == "darwin" else "ascii-next.ico")
+exe = EXE(
+    pyz,
+    a.scripts,
+    *([] if onedir else [a.binaries, a.datas]),
+    [],
+    exclude_binaries=onedir,
+    name="ASCII-Next",
+    debug=False,
+    bootloader_ignore_signals=False,
+    strip=False,
+    upx=False,
+    console=False,
+    disable_windowed_traceback=False,
+    icon=str(icon),
+    version=windows_version,
+)
+if onedir:
     coll = COLLECT(
         exe,
         a.binaries,
@@ -71,28 +81,12 @@ if sys.platform == "darwin":
         upx=False,
         name="ASCII-Next",
     )
-    app = BUNDLE(
-        coll,
-        name="ASCII-Next.app",
-        bundle_identifier="com.asciinext.app",
-        icon=str(ROOT / "packaging" / "ascii-next.icns"),
-        version=VERSION,
-        info_plist={"NSHighResolutionCapable": True},
-    )
-else:
-    exe = EXE(
-        pyz,
-        a.scripts,
-        a.binaries,
-        a.datas,
-        [],
-        name="ASCII-Next",
-        debug=False,
-        bootloader_ignore_signals=False,
-        strip=False,
-        upx=False,
-        console=False,
-        disable_windowed_traceback=False,
-        icon=str(ROOT / "packaging" / "ascii-next.ico"),
-        version=windows_version,
-    )
+    if sys.platform == "darwin":
+        app = BUNDLE(
+            coll,
+            name="ASCII-Next.app",
+            bundle_identifier="com.asciinext.app",
+            icon=str(icon),
+            version=VERSION,
+            info_plist={"NSHighResolutionCapable": True},
+        )

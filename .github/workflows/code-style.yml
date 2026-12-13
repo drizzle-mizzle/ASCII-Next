@@ -66,5 +66,14 @@ jobs:
       - name: Install project and test dependencies
         run: uv sync --frozen --extra dev --python ${{ matrix.python-version }}
 
+      - name: Check and install the optional Rust extension
+        if: matrix.python-version == '3.12'
+        run: |
+          cargo fmt --manifest-path native/Cargo.toml --check
+          cargo clippy --locked --manifest-path native/Cargo.toml --all-targets -- -D warnings
+          uv pip install --no-deps ./native
+          uv run --no-sync python -c "from ascii_next import engine; assert engine._native_floyd_steinberg is not None"
+          uv run --no-sync python -c "from ascii_next import engine; assert engine._native_prepare_tone is not None"
+
       - name: Run tests
         run: uv run --no-sync python -m pytest -o addopts= -v -rs
