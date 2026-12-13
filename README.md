@@ -4,9 +4,10 @@ Cross-platform desktop app for turning images into ASCII art, built with Python,
 
 [🇷🇺 Русская версия](README.ru.md)
 
-![ASCII Live main window](docs/images/ascii-live-interface.jpg)
-
-![Cropping and filter preview in ASCII Live](docs/images/ascii-live-crop.jpg)
+<p align="center">
+  <img src="docs/images/ascii-live-interface.jpg" alt="ASCII Live main window" width="400">
+  <img src="docs/images/ascii-live-crop.jpg" alt="Cropping and filter preview in ASCII Live" width="400">
+</p>
 
 ## Features
 

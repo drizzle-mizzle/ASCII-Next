@@ -2,9 +2,10 @@
 
 Кроссплатформенное приложение для преобразования изображений в ASCII-арт на Python, PySide6 и OpenCV.
 
-![Основное окно ASCII Live](docs/images/ascii-live-interface.jpg)
-
-![Кадрирование и предпросмотр фильтров в ASCII Live](docs/images/ascii-live-crop.jpg)
+<p align="center">
+  <img src="docs/images/ascii-live-interface.jpg" alt="Основное окно ASCII Live" width="400">
+  <img src="docs/images/ascii-live-crop.jpg" alt="Кадрирование и предпросмотр фильтров в ASCII Live" width="400">
+</p>
 
 ## Возможности
 
