@@ -98,4 +98,4 @@ install -Dm644 packaging/ASCII-Next.desktop ~/.local/share/applications/ascii-ne
 
 ---
 
-<sup><img src=".github/codex-icon.png" alt="" width="14" height="14" valign="middle"> &nbsp;Built with Codex</sup>
+<sup><img src=".github/codex-icon.png" alt="" width="14" height="14" align="middle"> &nbsp;Built with Codex</sup>
