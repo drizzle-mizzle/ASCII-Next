@@ -89,7 +89,7 @@ install -Dm644 packaging/ASCII-Next.desktop ~/.local/share/applications/ascii-ne
 
 - MP4, MOV, MKV, AVI, WebM, M4V, MPG, MPEG, and WMV require a compatible OpenCV decoder. The video timeline assumes constant frame rates, so variable-frame-rate video may trim or play at inaccurate times. Audio is unavailable. The OpenCV video decoder supplies opaque frames.
 - Video and GIF decode with bounded frame buffers. Pillow reads the compressed WebP and AVIF containers into memory, so those formats have a 256 MiB input limit. Decoded animation is limited to 8,192 pixels per edge and about 33.2 MP. The working preview caps the longest edge at 1,280 pixels. Stills are limited to 16,384 pixels per edge, 40 MP, and 256 MiB.
-- Live preview displays up to 15 FPS and reports the measured output rate. The preview pauses when the grid exceeds the limit for the selected algorithm. For timed image formats, long frame holds are preserved and short frames may be skipped to respect the selected FPS.
+- Live preview displays up to 15 FPS and reports the measured output rate. Complex frames can reduce the playback rate. For timed image formats, long frame holds are preserved and short frames may be skipped to respect the selected FPS.
 - A stalled decoder can delay application exit.
 - Builds are native to the operating system and architecture on which they are created.
 - Single-file builds unpack their contents into a temporary directory at startup.

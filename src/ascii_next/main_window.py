@@ -53,7 +53,7 @@ from .image_view import ImageView
 from .media_session import MediaLoad, MediaSessionController
 from .models import RenderResult, RenderSettings
 from .playback_controls import PlaybackControls
-from .preview_playback import MAX_LIVE_FILTER_EDGE, PreviewPlaybackController, live_cell_budget
+from .preview_playback import MAX_LIVE_FILTER_EDGE, PreviewPlaybackController
 from .qt_locale import localize_qt
 from .settings_dialog import AppSettingsDialog
 from .settings_panel import SettingsPanel
@@ -637,16 +637,6 @@ class MainWindow(QMainWindow):
             settings = self._current_settings()
             settings.validate()
             columns, rows = calculate_grid(image.size, settings.columns, self._cell_aspect())
-            budget = live_cell_budget(settings)
-            if self.animation_player.is_playing and columns * rows > budget:
-                self.animation_player.pause()
-                self.statusBar().showMessage(
-                    tr(
-                        "Пауза: для этого алгоритма в движении доступно до {limit} символов.",
-                        limit=budget,
-                    ),
-                    7000,
-                )
         except ValueError as error:
             self._on_render_error(str(error))
             return

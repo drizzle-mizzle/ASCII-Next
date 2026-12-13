@@ -10,6 +10,7 @@ import ascii_next.image_io as image_io
 from ascii_next.i18n import set_language
 from ascii_next.image_io import VideoSource, open_animation
 from ascii_next.main_window import MainWindow
+from ascii_next.models import Algorithm
 
 
 def make_gif(path, size=(80, 50), duration=70) -> None:
@@ -198,14 +199,20 @@ def test_video_learns_unknown_eof_and_reports_decode_failure_in_english(
         source.close()
 
 
-def test_gif_live_preview_advances_and_pauses(app, tmp_path) -> None:
+@pytest.mark.parametrize("heavy_preview", [False, True])
+def test_gif_live_preview_advances_and_pauses(app, tmp_path, heavy_preview) -> None:
     configure_test_settings(tmp_path)
     path = tmp_path / "live.gif"
-    make_gif(path)
+    make_gif(path, size=(80, 160) if heavy_preview else (80, 50))
     window = MainWindow()
     try:
         window.show()
-        window.settings_panel.columns_field.spin_box.setValue(24)
+        panel = window.settings_panel
+        panel.columns_field.spin_box.setValue(180 if heavy_preview else 24)
+        if heavy_preview:
+            panel.algorithm_combo.setCurrentIndex(
+                panel.algorithm_combo.findData(Algorithm.DITHERED.value)
+            )
         window.processed_checkbox.setChecked(False)
         assert window.load_path(path)
         wait_until(app, lambda: window._animation_frame_serial >= 1 and window._result is not None)
@@ -220,17 +227,20 @@ def test_gif_live_preview_advances_and_pauses(app, tmp_path) -> None:
             ),
         )
         assert window._image.getpixel((10, 10)) == (255, 255, 255)
+        if heavy_preview:
+            assert window._result.art.columns * window._result.art.rows > 12_000
 
         window.playback_button.click()
         assert not window.animation_player.is_playing
         assert window.playback_button.text() == "Продолжить"
-        process_events_for(app, 0.1)
+        wait_until(app, lambda: not window.animation_player._awaiting_render)
         paused_serial = window._animation_frame_serial
         process_events_for(app, 0.2)
         assert window._animation_frame_serial == paused_serial
 
         window.playback_button.click()
-        wait_until(app, lambda: window._animation_frame_serial > paused_serial)
+        wait_until(app, lambda: window._animation_frame_serial >= paused_serial + 4)
+        assert window.animation_player.is_playing
     finally:
         window.close()
         app.processEvents()

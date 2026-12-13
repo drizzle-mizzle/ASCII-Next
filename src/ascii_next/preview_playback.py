@@ -3,16 +3,10 @@ from __future__ import annotations
 from PySide6.QtCore import QObject, QTimer, Signal
 
 from .animation import AnimationPlayer
-from .models import Algorithm, DitherMethod, RenderResult, RenderSettings
+from .models import RenderResult
 from .workers import RenderController
 
 MAX_LIVE_FILTER_EDGE = 512
-
-
-def live_cell_budget(settings: RenderSettings) -> int:
-    if settings.algorithm == Algorithm.DITHERED:
-        return 12_000 if settings.dither_method == DitherMethod.FLOYD_STEINBERG else 160_000
-    return 100_000 if settings.algorithm == Algorithm.STRUCTURAL else 160_000
 
 
 class PreviewPlaybackController(QObject):

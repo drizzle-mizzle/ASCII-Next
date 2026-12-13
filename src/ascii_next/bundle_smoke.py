@@ -15,6 +15,7 @@ from PySide6.QtWidgets import QApplication, QDialogButtonBox, QFileDialog
 from . import __version__
 from .animation_export import GifExport
 from .main_window import MainWindow
+from .models import Algorithm
 from .qt_locale import localize_qt
 from .themes import THEMES, ThemeManager
 
@@ -60,13 +61,25 @@ def verify_bundle(report: Path) -> int:
             assert window.image_view.backgroundBrush().color() == QColor(theme.preview)
             assert not window.crop_button.icon().isNull()
 
-        window.settings_panel.columns_field.spin_box.setValue(28)
+        panel = window.settings_panel
+        panel.columns_field.spin_box.setValue(180)
+        panel.algorithm_combo.setCurrentIndex(
+            panel.algorithm_combo.findData(Algorithm.DITHERED.value)
+        )
         window.processed_checkbox.setChecked(False)
         gif = report.parent / "variable-delay.gif"
-        red, blue, green = (Image.new("RGB", (96, 48), color) for color in ("red", "blue", "green"))
+        red, blue, green = (
+            Image.new("RGB", (80, 160), color) for color in ("red", "blue", "green")
+        )
         red.save(gif, save_all=True, append_images=[blue, green], duration=[40, 200, 120])
         assert window.load_path(gif)
         wait_until(lambda: window._animation_frame_serial >= 4)
+        assert window.animation_player.is_playing
+        assert window._result.art.columns * window._result.art.rows > 12_000
+        panel.algorithm_combo.setCurrentIndex(
+            panel.algorithm_combo.findData(Algorithm.CLASSIC.value)
+        )
+        panel.columns_field.spin_box.setValue(28)
         info = window.animation_player.source.info
         assert info.frame_count == 3 and abs(info.duration - 0.36) < 1e-6
 

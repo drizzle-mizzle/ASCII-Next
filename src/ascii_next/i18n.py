@@ -195,7 +195,6 @@ _ENGLISH: dict[str, str] = {
     "Исходное изображение": "Source image",
     "Исходный кадр": "Source frame",
     "Открытие файла…": "Opening file…",
-    "Пауза: для этого алгоритма в движении доступно до {limit} символов.": "Paused: live preview for this algorithm supports up to {limit:,} characters.",
     " · факт. {fps:.1f} кадр/с": " · {fps:.1f} actual FPS",
     "Декодирование {decode:.1f} мс · ASCII {ascii:.1f} мс · фильтры {preview:.1f} мс · интерфейс {paint:.1f} мс · всего {total:.1f} мс": "Decode {decode:.1f} ms · ASCII {ascii:.1f} ms · filters {preview:.1f} ms · UI {paint:.1f} ms · total {total:.1f} ms",
     "{kind}: кадр {index}": "{kind}: frame {index}",
