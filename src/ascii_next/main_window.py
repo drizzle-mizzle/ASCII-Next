@@ -368,11 +368,11 @@ class MainWindow(QMainWindow):
         self.drop_label.setText(tr("Перетащите изображение или видео сюда"))
         self.open_button.setText(tr("Выбрать файл…"))
         self.ascii_title.setText(tr("Предпросмотр ASCII"))
-        self.playback_button.setToolTip(tr("Приостановить или продолжить живой предпросмотр"))
+        self.playback_button.setToolTip(tr("Приостановить или продолжить воспроизведение"))
         self.processed_checkbox.setText(tr("Показать результат фильтров"))
         self.processed_checkbox.setAccessibleName(tr("Показать результат фильтров"))
         self.processed_checkbox.setToolTip(
-            tr("Показывает яркость после фильтров поверх исходного изображения.")
+            tr("Показывает, как фильтры меняют яркость исходного изображения.")
         )
         self.crop_button.setToolTip(tr("Кадрировать: перетащите рамку или её края"))
         self.crop_button.setAccessibleName(tr("Кадрировать изображение"))
@@ -440,7 +440,7 @@ class MainWindow(QMainWindow):
             self.setWindowTitle(tr("Пейзаж с луной — ASCII Next"))
         elif self._from_clipboard:
             self.file_label.setText(tr("Буфер обмена"))
-            self.file_label.setToolTip(tr("Медиа из буфера обмена"))
+            self.file_label.setToolTip(tr("Из буфера обмена"))
             self.setWindowTitle(f"{tr('Буфер обмена')} — ASCII Next")
         elif self._source_path is not None:
             self.file_label.setText(self._source_path.name)
@@ -586,7 +586,7 @@ class MainWindow(QMainWindow):
     def _on_playback_changed(self, playing: bool) -> None:
         self.playback_button.setText(tr("Пауза") if playing else tr("Продолжить"))
         self.playback_button.setAccessibleName(
-            tr("Приостановить предпросмотр") if playing else tr("Продолжить предпросмотр")
+            tr("Приостановить воспроизведение") if playing else tr("Продолжить воспроизведение")
         )
         if self._result is not None:
             self._update_result_label()
@@ -690,10 +690,10 @@ class MainWindow(QMainWindow):
             )
             fps = self.animation_player.actual_fps
             if self.animation_player.is_playing and fps is not None:
-                text += tr(" · факт. {fps:.1f} кадр/с", fps=fps)
+                text += tr(" · {fps:.1f} кадр/с", fps=fps)
             self.result_label.setText(text)
         elif self._scaled_frame is None:
-            self.result_label.setText(tr("Ожидание медиа"))
+            self.result_label.setText(tr("Файл не выбран"))
         else:
             self.result_label.setText(tr("Пересчёт…"))
 
@@ -756,7 +756,7 @@ class MainWindow(QMainWindow):
     def _on_render_error(self, message: str) -> None:
         self._result = None
         self.image_view.set_processed_image(None)
-        self.result_label.setText(tr("Превью не обновлено — проверьте параметры"))
+        self.result_label.setText(tr("Не удалось обновить предпросмотр. Проверьте настройки."))
         self.statusBar().showMessage(tr("Ошибка: {message}", message=message), 6000)
         self._update_export_actions()
         self.animation_player.abandon_frame()
@@ -799,7 +799,7 @@ class MainWindow(QMainWindow):
             else:
                 self.statusBar().showMessage(tr("В буфере обмена нет изображения или файла."), 4500)
         except (OSError, ValueError) as error:
-            QMessageBox.warning(self, tr("Не удалось вставить медиа"), str(error))
+            QMessageBox.warning(self, tr("Не удалось вставить из буфера обмена"), str(error))
 
     @staticmethod
     def _to_qimage(image: Image.Image) -> QImage:
@@ -893,7 +893,7 @@ class MainWindow(QMainWindow):
             f"{source.info.source_size[0]} × {source.info.source_size[1]} px · "
             + tr("декодирование…")
         )
-        self.result_label.setText(tr("Декодирование первого кадра…"))
+        self.result_label.setText(tr("Загрузка первого кадра…"))
         self.animation_player.set_source(source)
         self._update_source_presentation()
         self._update_source_metadata()
@@ -1010,7 +1010,7 @@ class MainWindow(QMainWindow):
         self._update_export_actions()
         self._update_source_presentation()
         self.result_label.setText(tr("Воспроизведение остановлено"))
-        QMessageBox.critical(self, tr("Ошибка живого предпросмотра"), message)
+        QMessageBox.critical(self, tr("Ошибка предпросмотра"), message)
 
     def _export_stem(self) -> str:
         if self._source_path is None or self._from_clipboard:

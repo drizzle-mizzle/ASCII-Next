@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import sys
 
+import pytest
 from PIL import Image, ImageChops
 from PySide6.QtGui import QColor, QFont, QImage
 from PySide6.QtWidgets import QDialog, QDialogButtonBox, QFileDialog, QSpinBox
@@ -10,6 +11,7 @@ from tests.support import configure_test_settings, wait_for_result
 from ascii_next.exporters import export_png, export_text, png_canvas_size
 from ascii_next.file_dialogs import ImageExportOptions, image_export_options
 from ascii_next.fonts import FONT_PRESETS, resolve_font
+from ascii_next.i18n import set_language, tr
 from ascii_next.main_window import MainWindow
 from ascii_next.models import AsciiArt
 
@@ -55,13 +57,24 @@ def test_png_custom_resolution_preserves_proportions(app, tmp_path) -> None:
         assert width < bounds[0] < bounds[2] < width * 3
 
 
+@pytest.mark.parametrize("gif", [False, True])
+@pytest.mark.parametrize(
+    ("language", "next_label", "restore_label"),
+    [("en", "Continue", "Restore size"), ("ru", "Далее", "Восстановить размер")],
+)
 def test_export_resolution_defaults_to_art_size_and_checks_the_pixel_limit(
-    app, monkeypatch
+    app, monkeypatch, gif, language, next_label, restore_label
 ) -> None:
+    set_language(language)
+    if language == "en":
+        assert tr("Продолжить") == "Resume"
+
     def edit_resolution(dialog):
         width, height = dialog.findChildren(QSpinBox)
         buttons = dialog.findChild(QDialogButtonBox)
         proceed = buttons.button(QDialogButtonBox.StandardButton.Ok)
+        assert proceed.text() == next_label
+        assert buttons.button(QDialogButtonBox.StandardButton.Reset).text() == restore_label
         assert (width.value(), height.value()) == (300, 180)
         width.setValue(2_000)
         assert not proceed.isEnabled()
@@ -72,7 +85,8 @@ def test_export_resolution_defaults_to_art_size_and_checks_the_pixel_limit(
         return QDialog.DialogCode.Accepted
 
     monkeypatch.setattr(QDialog, "exec", edit_resolution)
-    assert image_export_options(None, "PNG", (300, 180), 100_000) == ImageExportOptions((300, 240))
+    result = image_export_options(None, "GIF" if gif else "PNG", (300, 180), 100_000, gif=gif)
+    assert result == ImageExportOptions((300, 240))
 
 
 def test_still_export_uses_open_picker_mode_and_selected_resolution(

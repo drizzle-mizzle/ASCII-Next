@@ -61,10 +61,10 @@ def image_export_options(
     note = QLabel()
     note.setWordWrap(True)
     layout.addWidget(note)
-    transparency = QCheckBox(tr("Сохранить прозрачность"))
+    transparency = QCheckBox(tr("Прозрачный фон"))
     if gif:
         transparency.setToolTip(
-            tr("GIF поддерживает полную прозрачность. Полупрозрачные пиксели округляются.")
+            tr("В GIF каждый пиксель либо полностью прозрачный, либо непрозрачный.")
         )
         layout.addWidget(transparency)
 
@@ -74,10 +74,10 @@ def image_export_options(
         | QDialogButtonBox.StandardButton.Reset
     )
     proceed = buttons.button(QDialogButtonBox.StandardButton.Ok)
-    proceed.setText(tr("Продолжить"))
+    proceed.setText(tr("Далее"))
     buttons.button(QDialogButtonBox.StandardButton.Cancel).setText(tr("Отмена"))
     reset = buttons.button(QDialogButtonBox.StandardButton.Reset)
-    reset.setText(tr("По размеру ASCII-арта"))
+    reset.setText(tr("Восстановить размер"))
 
     def restore_size() -> None:
         width.setValue(natural_size[0])
@@ -87,9 +87,9 @@ def image_export_options(
         valid = valid_export_size((width.value(), height.value()), pixel_limit)
         proceed.setEnabled(valid)
         note.setText(
-            tr("Пропорции ASCII-арта сохраняются.")
+            tr("Изображение впишется в заданный размер без искажений.")
             if valid
-            else tr("Разрешение слишком велико. Уменьшите ширину или высоту.")
+            else tr("Уменьшите ширину или высоту изображения.")
         )
 
     reset.clicked.connect(restore_size)

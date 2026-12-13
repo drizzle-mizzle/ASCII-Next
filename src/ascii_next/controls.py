@@ -263,4 +263,4 @@ class ZoomControl(QWidget):
 
     def retranslate(self) -> None:
         self.slider.setAccessibleName(tr("Масштаб"))
-        self.slider.setToolTip(tr("Плавное изменение масштаба с шагом 5 %"))
+        self.slider.setToolTip(tr("Изменить масштаб с шагом 5 %"))

@@ -46,7 +46,9 @@ class AppSettingsDialog(QDialog):
         self.remember_checkbox.setChecked(remember_settings)
         form.addRow("", self.remember_checkbox)
         explanation = QLabel(
-            tr("Сохранять параметры редактора, шрифт и раскладку окна между запусками.")
+            tr(
+                "При следующем запуске восстановятся настройки редактора, шрифт и расположение панелей."
+            )
         )
         explanation.setWordWrap(True)
         explanation.setObjectName("mutedLabel")

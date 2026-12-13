@@ -25,7 +25,7 @@ FONT_PRESETS: dict[str, FontPreset] = {
             "Courier New",
             "monospace",
         ),
-        "Ровные колонки символов; рекомендуется для ASCII-арта.",
+        "Символы одинаковой ширины образуют ровные столбцы.",
     ),
     "arial": FontPreset(
         "Arial / Helvetica",
@@ -60,7 +60,7 @@ FONT_PRESETS: dict[str, FontPreset] = {
     "palatino": FontPreset(
         "Palatino / Book Antiqua",
         ("Palatino Linotype", "Book Antiqua", "Palatino", "serif"),
-        "Книжная антиква; используется доступный локальный вариант.",
+        "Книжный шрифт с засечками.",
     ),
     "courier": FontPreset(
         "Courier New",
@@ -73,9 +73,9 @@ FONT_PRESETS: dict[str, FontPreset] = {
         "Плотный рубленый шрифт для крупных заголовков.",
     ),
     "system_ui": FontPreset(
-        "Системный UI",
+        "Системный шрифт",
         ("Segoe UI", "Ubuntu", "Cantarell", "Noto Sans", "sans-serif"),
-        "Привычный интерфейсный шрифт настольной системы.",
+        "Шрифт интерфейса операционной системы.",
     ),
 }
 

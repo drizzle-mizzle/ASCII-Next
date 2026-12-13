@@ -96,7 +96,7 @@ class PlaybackControls(QWidget):
 
     def retranslate(self) -> None:
         self.fps_spin.setSpecialValueText(tr("Авто"))
-        self.fps_spin.setToolTip(tr("Авто использует частоту кадров источника."))
+        self.fps_spin.setToolTip(tr("В режиме «Авто» используется исходная частота кадров."))
         self.speed_label.setText(tr("Скорость"))
         self.start_label.setText(tr("Начало"))
         self.end_label.setText(tr("Конец"))

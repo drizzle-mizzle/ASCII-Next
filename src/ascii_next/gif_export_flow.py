@@ -46,7 +46,7 @@ class GifExportFlow(QObject):
     def start(self, request: GifExport, *, duration_known: bool) -> None:
         self._output = request.destination
         self._dialog = QProgressDialog(
-            tr("Экспорт анимации…"), tr("Отмена"), 0, 100 if duration_known else 0, self._window
+            tr("Экспорт GIF…"), tr("Отмена"), 0, 100 if duration_known else 0, self._window
         )
         self._dialog.setWindowTitle(tr("Экспорт GIF"))
         self._dialog.setWindowModality(Qt.WindowModality.WindowModal)
@@ -66,8 +66,10 @@ class GifExportFlow(QObject):
             return
         text = tr("Записано: {size}", size=format_size(progress.bytes_written))
         if progress.estimated_bytes is not None:
-            text += "\n" + tr("Оценка размера: {size}", size=format_size(progress.estimated_bytes))
-        dialog.setLabelText(tr("Экспорт анимации…") + "\n" + text)
+            text += "\n" + tr(
+                "Примерный размер файла: {size}", size=format_size(progress.estimated_bytes)
+            )
+        dialog.setLabelText(tr("Экспорт GIF…") + "\n" + text)
         if progress.percent is not None:
             if dialog.maximum() == 0:
                 dialog.setMaximum(100)

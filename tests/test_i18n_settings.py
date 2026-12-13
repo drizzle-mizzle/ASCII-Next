@@ -3,6 +3,7 @@ from __future__ import annotations
 import ast
 import re
 from pathlib import Path
+from string import Formatter
 from types import SimpleNamespace
 
 import pytest
@@ -64,6 +65,14 @@ def test_all_literal_translation_keys_have_english() -> None:
     assert not keys - set(i18n._ENGLISH), (
         f"Missing translations: {sorted(keys - set(i18n._ENGLISH))}"
     )
+
+
+def test_translations_preserve_all_placeholders() -> None:
+    def placeholders(text):
+        return sorted((key, spec) for _, key, spec, _ in Formatter().parse(text) if key)
+
+    for russian, english in i18n._ENGLISH.items():
+        assert placeholders(russian) == placeholders(english), russian
 
 
 def test_qt_file_dialog_uses_the_selected_language(app) -> None:

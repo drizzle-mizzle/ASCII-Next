@@ -104,9 +104,9 @@ class SettingsPanel(QWidget):
             "Метод масштабирования",
             self._combo(
                 {
-                    Resampling.AREA.value: "Area — усреднение",
-                    Resampling.LANCZOS.value: "Lanczos — гладкий",
-                    Resampling.NEAREST.value: "Nearest — пиксели",
+                    Resampling.AREA.value: "Усреднение (Area)",
+                    Resampling.LANCZOS.value: "Сглаживание (Lanczos)",
+                    Resampling.NEAREST.value: "Ближайший сосед",
                 }
             ),
         )
@@ -371,9 +371,7 @@ class SettingsPanel(QWidget):
                 f"{tr(FONT_PRESETS[key].description)}\n{tr('Используется')}: {self._value('font_family')}"
             )
         else:
-            self.font_preset_combo.setToolTip(
-                tr("Выбрано отдельное установленное семейство шрифта")
-            )
+            self.font_preset_combo.setToolTip(tr("Шрифт выбран вручную"))
 
     @staticmethod
     def _reset_value_text(widget: QWidget, value) -> str:
@@ -514,7 +512,7 @@ class SettingsPanel(QWidget):
         for key, group in self.groups.items():
             group.setTitle(titles[key])
         self.reset_button.setText(tr("Сбросить всё"))
-        self.reset_button.setToolTip(tr("Вернуть настройки левой панели к значениям по умолчанию."))
+        self.reset_button.setToolTip(tr("Восстановить стандартные настройки редактора."))
         self.preset_combo.setAccessibleName(tr("Пресет"))
         self.save_preset_button.setText(tr("Сохранить как…"))
         self.delete_preset_button.setText(tr("Удалить…"))
@@ -532,29 +530,23 @@ class SettingsPanel(QWidget):
                 widget.slider.setAccessibleName(name)
                 widget.spin_box.setAccessibleName(name)
         self.font_notice_label.setText(
-            tr("Пропорциональный шрифт: колонки могут быть неровными, сетка приблизительна.")
+            tr("У этого шрифта символы разной ширины. Столбцы могут не совпадать с сеткой.")
         )
         self.font_combo.setToolTip(tr("Можно выбрать любой установленный шрифт"))
         self._update_font_tooltip()
-        self.charset_preset_combo.setToolTip(
-            tr("Готовый набор символов, упорядоченный от тёмного к светлому")
-        )
+        self.charset_preset_combo.setToolTip(tr("Выберите набор символов от тёмных к светлым"))
         self.charset_edit.setToolTip(tr("Символы от тёмного к светлому"))
         self.smoothing_field.setToolTip(
-            tr("Билатеральный фильтр: подавляет шум и мелкую текстуру, сохраняя края")
+            tr("Уменьшает шум и сглаживает мелкие детали, сохраняя чёткие края.")
         )
         self.local_contrast_field.setToolTip(
-            tr("CLAHE: локально повышает контраст и проявляет детали в тенях")
+            tr("Повышает контраст отдельных участков и проявляет детали в тенях.")
         )
         self.posterize_combo.setToolTip(
-            tr("Число уровней яркости: меньше уровней — проще формы и ровнее заливки")
+            tr("Чем меньше уровней яркости, тем проще формы и ровнее заливки.")
         )
-        self.dither_group.setToolTip(
-            tr("Изменение параметра автоматически выбирает алгоритм «Дизеринг»")
-        )
-        self.edge_group.setToolTip(
-            tr("Изменение параметра автоматически выбирает алгоритм «Контуры»")
-        )
+        self.dither_group.setToolTip(tr("Изменение этих настроек включает дизеринг."))
+        self.edge_group.setToolTip(tr("Изменение этих настроек включает режим «Контуры»."))
         self._update_reset_buttons()
 
     def _apply_render(self, settings: RenderSettings) -> None:
