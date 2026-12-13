@@ -1,78 +1,75 @@
 # <img src="src/ascii_live/assets/icon.png" alt="ASCII Live" width="96" valign="middle"> ASCII Live
 
-Кроссплатформенный конвертер изображений в ASCII-арт на Python, PySide6 и OpenCV.
+Cross-platform desktop app for turning images into ASCII art, built with Python, PySide6, and OpenCV.
 
-![Основной интерфейс ASCII Live](docs/images/ascii-live-interface.jpg)
+[🇷🇺 Русская версия](README.ru.md)
 
-![Кадрирование и предпросмотр фильтров в ASCII Live](docs/images/ascii-live-crop.jpg)
+![ASCII Live main window](docs/images/ascii-live-interface.jpg)
 
-## Возможности
+![Cropping and filter preview in ASCII Live](docs/images/ascii-live-crop.jpg)
 
-- Классический, дизеринговый и структурный алгоритмы; Floyd–Steinberg и Bayer 8×8.
-- Наборы ASCII, блоков и Брайля; пользовательские символы, системные шрифты и веб-пресеты.
-- Настройка яркости, контраста, гаммы, резкости и автоконтраста.
-- Билатеральное сглаживание, CLAHE и постеризация от 2 до 16 уровней.
-- Живое предпросмотр, сетка семплирования, сравнение с исходником и кадрирование.
-- Экспорт TXT и PNG, копирование в буфер обмена.
+## Features
 
-## Пример
+- Classic, dithered, and structural rendering modes; Floyd–Steinberg and Bayer 8×8 dithering.
+- ASCII, block, and Braille character sets; custom characters, system fonts, and font presets.
+- Brightness, contrast, gamma, sharpness, and automatic contrast controls.
+- Bilateral smoothing, CLAHE, and posterization with 2–16 levels.
+- Live ASCII preview, sampling grid, source comparison, and cropping.
+- Export to TXT and PNG, or copy the result to the clipboard.
 
-| Исходное изображение | ASCII-арт, экспорт PNG |
+## Example
+
+| Source image | PNG export |
 | :---: | :---: |
-| ![Исходное изображение](docs/images/example-source.png) | ![Экспортированный ASCII-арт](docs/images/example-ascii.png) |
+| ![Source image](docs/images/example-source.png) | ![ASCII art exported as PNG](docs/images/example-ascii.png) |
 
-## Запуск из исходников
+## Download
 
-Требуется Python 3.11 или новее (64-bit). В примерах используется Python 3.12; команды выполняются из корня репозитория.
+[Download the latest Windows x64 build](https://github.com/drizzle-mizzle/ASCII-Live/releases/latest).
 
-### Windows — PowerShell
+## Development
+
+Python 3.11 or newer is required. The commands below use Python 3.12.
+
+### Windows
 
 ```powershell
 py -3.12 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -e '.[dev]'
-.\.venv\Scripts\python.exe -m ascii_live
+.\.venv\Scripts\Activate.ps1
+python -m pip install -e '.[dev]'
+python -m ascii_live
 ```
 
-### Linux и macOS
+### Linux and macOS
 
 ```bash
 python3.12 -m venv .venv
-.venv/bin/python -m pip install -e '.[dev]'
-.venv/bin/python -m ascii_live
+source .venv/bin/activate
+python -m pip install -e '.[dev]'
+python -m ascii_live
 ```
 
-### Тесты
-
-- Windows: `.\.venv\Scripts\python.exe -m pytest`
-- Linux и macOS: `.venv/bin/python -m pytest`
-
-### Воспроизводимое окружение
-
-Полный граф зависимостей зафиксирован в `uv.lock`. При установленном `uv` можно воспроизвести окружение разработки и сборки:
+For a reproducible environment with locked dependencies, use `uv`:
 
 ```bash
 uv sync --frozen --extra dev
 uv run python -m ascii_live
 ```
 
-### Стиль и качество кода
-
-Проект использует Ruff с длиной строки 100 символов. Линтер проверяет ошибки, импорты, современный синтаксис Python и типичные проблемные конструкции. Версии Ruff и pre-commit зафиксированы в dev-зависимостях.
-
-После установки dev-зависимостей и активации виртуального окружения:
+### Tests and checks
 
 ```bash
-python -m pre_commit install       # один раз: автоформатирование при commit
-python -m ruff check --fix .       # линтинг и безопасные исправления
-python -m ruff format .            # форматирование всего Python-кода
-python -m pre_commit run --all-files  # все проверки, как в Git-хуке
+python -m pytest
+python -m ruff check .
+python -m ruff format --check .
+python -m pre_commit run --all-files
 ```
 
-Ruff и pytest выполняются в CI для push и pull request на Ubuntu и Windows с Python 3.11 и 3.12. Форматтер не заменяет тесты: после автоматических исправлений нужно запускать `pytest`.
+CI runs Ruff and pytest on Ubuntu and Windows with Python 3.11 and 3.12.
 
-## Автономная сборка
+## Standalone builds
 
-Сборка выполняется на целевой ОС после установки зависимостей проекта через pip или `uv sync --frozen --extra dev`.
+After installing the development dependencies, run PyInstaller:
 
 ### Windows — `dist\ASCII-Live.exe`
 
@@ -95,24 +92,18 @@ chmod +x dist/ASCII-Live
 open dist/ASCII-Live.app
 ```
 
-Windows и Linux: один исполняемый файл в формате onefile. macOS: переносимый `.app`-бандл. Установленный Python на целевой системе не требуется.
+No Python installation is required to run the builds. Windows and Linux builds are single-file executables; macOS builds produce a portable `.app` bundle.
 
-Windows EXE и macOS-бандл содержат иконку. Для установки иконки и ярлыка в меню Linux:
+### Linux desktop entry
 
 ```bash
 install -Dm644 src/ascii_live/assets/icon.png ~/.local/share/icons/hicolor/512x512/apps/ascii-live.png
 install -Dm644 packaging/ASCII-Live.desktop ~/.local/share/applications/ascii-live.desktop
 ```
 
-## Ограничения
+## Limitations
 
-- Поддерживается только нативная сборка для текущей ОС и архитектуры.
-- Onefile-сборки распаковывают содержимое во временный каталог при запуске.
-- Linux-сборка зависит от glibc и системных графических библиотек; для совместимости рекомендуется старая поддерживаемая LTS-среда.
-- Цифровая подпись, нотаризация macOS, установщики и автообновления не предусмотрены.
-
----
-
-<p align="center">
-  <img src=".github/kimi-footer.png" alt="Создано с помощью Kimi K3.1 Pro" width="223" height="20">
-</p>
+- Builds are native to the operating system and architecture on which they are created.
+- Single-file builds unpack their contents into a temporary directory at startup.
+- Linux builds depend on glibc and system graphics libraries. For broader compatibility, build on an older supported LTS distribution.
+- Installers, code signing, macOS notarization, and automatic updates are not provided.
