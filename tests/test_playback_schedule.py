@@ -15,7 +15,7 @@ from ascii_next.preview_playback import PreviewPlaybackController
 
 
 class Source(AnimationSource):
-    info = AnimationInfo("TEST", (24, 16), 3, 15, 0.2)
+    info = AnimationInfo("TEST", (24, 16), 3, 60, 0.05)
 
     def __init__(self, gate: Event | None = None) -> None:
         self.started = Event()
@@ -30,7 +30,7 @@ class Source(AnimationSource):
         assert not self.closed.is_set()
         index = self.reads % 3
         self.reads += 1
-        return DecodedFrame(Image.new("RGB", self.info.source_size), index, 1 / 15, index / 15)
+        return DecodedFrame(Image.new("RGB", self.info.source_size), index, 1 / 60, index / 60)
 
     def close(self) -> None:
         self.closed.set()
@@ -56,14 +56,15 @@ def test_deadlines_backpressure_and_measured_lateness(app) -> None:
         wait_until(app, lambda: len(frames) == 2)
         player.submit_presentation(presented)
         assert presentations == [0]
-        now[0] = 1 / 15
+        now[0] = 1 / 60
         player._present()
-        assert player.actual_fps == pytest.approx(15)
+        assert player.actual_fps == pytest.approx(60)
 
         wait_until(app, lambda: len(frames) == 3)
         now[0] = 0.3
         player.submit_presentation(presented)
-        assert player.actual_fps == pytest.approx(1 / (0.3 - 1 / 15))
+        assert player.actual_fps == pytest.approx(1 / (0.3 - 1 / 60))
+        assert player._decode_timer.interval() >= 65
         wait_until(app, lambda: len(frames) == 4)
         assert [frame.index for frame in frames] == [0, 1, 2, 0]
         player.submit_presentation(presented)

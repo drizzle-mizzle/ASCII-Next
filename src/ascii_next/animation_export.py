@@ -163,6 +163,12 @@ def export_gif(
             temporary = Path(file.name)
             canvas = None
             for decoded in _export_frames(source, request.playback, cancelled):
+                elapsed += decoded.duration
+                delay = round(elapsed * 100) - ticks
+                # GIF delays are in centiseconds. Skip samples that would extend the clip.
+                if delay <= 0 and canvas is not None:
+                    continue
+                delay = max(1, delay)
                 image, alpha = _working_frame(decoded, request)
                 first = canvas is None
                 if first:
@@ -189,8 +195,6 @@ def export_gif(
                         frame, info={"loop": 0, "optimize": False, **options}
                     )
                     file.writelines(blocks)
-                elapsed += decoded.duration
-                delay = max(1, round(elapsed * 100) - ticks)
                 ticks += delay
                 while delay:
                     piece = min(delay, 65535)

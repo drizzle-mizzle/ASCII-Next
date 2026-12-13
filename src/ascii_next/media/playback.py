@@ -10,9 +10,6 @@ from PIL import Image
 from ..i18n import tr
 from ..setting_specs import is_finite_number
 
-MAX_ANIMATION_FPS = 15
-MIN_FRAME_INTERVAL = 1.0 / MAX_ANIMATION_FPS
-
 
 @dataclass(frozen=True, slots=True)
 class AnimationInfo:
@@ -34,7 +31,7 @@ class DecodedFrame:
 
 @dataclass(frozen=True, slots=True)
 class PlaybackSettings:
-    output_fps: int
+    output_fps: int | None
     speed: float
     start: float
     end: float | None
@@ -61,9 +58,9 @@ class AnimationSource(ABC):
 
 
 class TimedAnimationSource(AnimationSource):
-    def _initialize_playback(self, output_fps: int, loop: bool) -> None:
+    def _initialize_playback(self, loop: bool) -> None:
         self._loop = loop
-        self._playback = PlaybackSettings(output_fps, 1, 0, self.info.duration)
+        self._playback = PlaybackSettings(None, 1, 0, self.info.duration)
         self._settings_lock = Lock()
         self._pending_playback: tuple[PlaybackSettings, bool] | None = None
         self._next_timestamp = 0.0
@@ -77,10 +74,8 @@ class TimedAnimationSource(AnimationSource):
 
     def set_playback(self, settings: PlaybackSettings, *, restart: bool = False) -> None:
         fps, speed, start, end = settings.output_fps, settings.speed, settings.start, settings.end
-        if type(fps) is not int or not 1 <= fps <= MAX_ANIMATION_FPS:
-            raise ValueError(
-                tr("FPS должен быть в диапазоне 1–{maximum}.", maximum=MAX_ANIMATION_FPS)
-            )
+        if fps is not None and (type(fps) is not int or fps < 1):
+            raise ValueError(tr("Частота кадров должна быть целым положительным числом."))
         if not is_finite_number(speed) or not 0.25 <= speed <= 2.0:
             raise ValueError(tr("Скорость должна быть в диапазоне 0,25×–2×."))
         if not is_finite_number(start) or start < 0:

@@ -16,7 +16,7 @@ from .pixels import (
     normalized_pixels,
     validate_dimensions,
 )
-from .playback import MAX_ANIMATION_FPS, AnimationInfo, DecodedFrame, TimedAnimationSource
+from .playback import AnimationInfo, DecodedFrame, TimedAnimationSource
 
 
 class ClipboardFile:
@@ -49,7 +49,7 @@ class ImageAnimationSource(TimedAnimationSource):
         kind = "APNG" if image.format == "PNG" else image.format
         frame_count, duration = self._probe(image, cancelled)
         self.info = AnimationInfo(kind, image.size, frame_count, frame_count / duration, duration)
-        self._initialize_playback(MAX_ANIMATION_FPS, loop)
+        self._initialize_playback(loop)
         self._index = -1
         self._frame_start = self._frame_end = 0.0
 
@@ -108,7 +108,9 @@ class ImageAnimationSource(TimedAnimationSource):
         if self._image.size != self.info.source_size:
             self.info = replace(self.info, source_size=self._image.size)
         # Keep long holds intact and skip short frames only when the selected rate requires it.
-        next_time = max(self._frame_end, timestamp + playback.speed / playback.output_fps)
+        next_time = self._frame_end
+        if playback.output_fps is not None:
+            next_time = max(next_time, timestamp + playback.speed / playback.output_fps)
         duration = self._advance(playback, timestamp, next_time)
         return DecodedFrame(frame, self._index, duration, self._frame_start, alpha)
 

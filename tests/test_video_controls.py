@@ -71,8 +71,8 @@ def test_video_trim_speed_and_output_fps(tmp_path) -> None:
 
 def test_video_controls_edit_centiseconds(app) -> None:
     controls = PlaybackControls()
-    controls.configure(12.34, 30.0)
-    assert controls.fps_spin.value() == 15
+    controls.configure(12.34, None)
+    assert controls.settings().output_fps is None
     assert controls.start_spin.decimals() == 2
     assert controls.end_spin.decimals() == 2
     assert controls.start_spin.singleStep() == 0.01
@@ -85,9 +85,9 @@ def test_video_controls_edit_centiseconds(app) -> None:
     assert controls.end_spin.value() == 6.01
     assert restarts[-1][1] is True
 
-    controls.fps_spin.setValue(10)
+    controls.fps_spin.setValue(60)
     controls.speed_spin.setValue(0.5)
-    assert restarts[-1] == (PlaybackSettings(10, 0.5, 6.0, 6.01), False)
+    assert restarts[-1] == (PlaybackSettings(60, 0.5, 6.0, 6.01), False)
 
 
 def test_long_video_controls_show_and_accept_timecode(app) -> None:

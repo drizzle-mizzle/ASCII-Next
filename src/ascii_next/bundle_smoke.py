@@ -133,7 +133,7 @@ def verify_bundle(report: Path) -> int:
         assert window.load_path(video)
         wait_until(lambda: window._source_path == video and window._animation_frame_serial >= 3)
         assert window.animation_player.source.info.fps == 60
-        assert window.playback_controls.fps_spin.value() == 15
+        assert window.playback_controls.settings().output_fps is None
         assert window._result.art.columns == 28
         report.write_text(
             json.dumps(

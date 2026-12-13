@@ -17,7 +17,7 @@ from .pixels import (
     validate_file_size,
     working_size,
 )
-from .playback import MAX_ANIMATION_FPS, AnimationInfo, DecodedFrame, TimedAnimationSource
+from .playback import AnimationInfo, DecodedFrame, TimedAnimationSource
 
 
 class VideoSource(TimedAnimationSource):
@@ -65,7 +65,7 @@ class VideoSource(TimedAnimationSource):
             path.suffix.removeprefix(".").upper(), (width, height), frame_count, fps, duration
         )
         self._fps = fps
-        self._initialize_playback(max(1, min(MAX_ANIMATION_FPS, round(fps))), loop)
+        self._initialize_playback(loop)
         self._position = 0
         self._cached_index = -1
         self._cached_image: Image.Image | None = None
@@ -126,7 +126,11 @@ class VideoSource(TimedAnimationSource):
             self._jump_pending = True
             image = self._decode_at(index)
 
-        next_time = timestamp + playback.speed / playback.output_fps
+        next_time = (
+            (index + 1) / self._fps
+            if playback.output_fps is None
+            else timestamp + playback.speed / playback.output_fps
+        )
         duration = self._advance(playback, timestamp, next_time)
         return DecodedFrame(image, index, duration, index / self._fps)
 

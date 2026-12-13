@@ -8,7 +8,9 @@ from threading import Lock
 from PySide6.QtCore import QObject, QRunnable, Qt, QTimer, Signal, Slot
 
 from .background import WorkerResults, background_pool, worker_results
-from .image_io import MIN_FRAME_INTERVAL, AnimationSource, PlaybackControllable, PlaybackSettings
+from .image_io import AnimationSource, PlaybackControllable, PlaybackSettings
+
+_PREVIEW_REST_RATIO = 0.25
 
 
 class DecodeTask(QRunnable):
@@ -69,6 +71,10 @@ class AnimationPlayer(QObject):
         self._timer.setSingleShot(True)
         self._timer.setTimerType(Qt.TimerType.PreciseTimer)
         self._timer.timeout.connect(self._present)
+        self._decode_timer = QTimer(self)
+        self._decode_timer.setSingleShot(True)
+        self._decode_timer.setTimerType(Qt.TimerType.PreciseTimer)
+        self._decode_timer.timeout.connect(self._decode)
         self._source: AnimationSource | None = None
         self._active: DecodeTask | None = None
         self._generation = 0
@@ -77,10 +83,11 @@ class AnimationPlayer(QObject):
         self._playing = False
         self._step_pending = False
         self._closed = False
-        self._interval = MIN_FRAME_INTERVAL
+        self._interval = 0.0
         self._deadline: float | None = None
         self._last_presented: float | None = None
         self._frame_started = 0.0
+        self._frame_ready = 0.0
         self.actual_fps: float | None = None
         self.decode_ms = 0.0
         self.presentation_ms = 0.0
@@ -108,6 +115,7 @@ class AnimationPlayer(QObject):
         self._source.set_playback(settings, restart=restart)
         if restart:
             self._generation += 1
+            self._decode_timer.stop()
             self.cancel_presentation()
             self._awaiting_render = False
             self._deadline = None
@@ -127,6 +135,7 @@ class AnimationPlayer(QObject):
         self._decode()
 
     def pause(self) -> None:
+        self._decode_timer.stop()
         self._set_playing(False)
         self._deadline = self._last_presented = self.actual_fps = None
         self._timer.stop()
@@ -186,7 +195,7 @@ class AnimationPlayer(QObject):
             self.error.emit(error)
             return
         self.decode_ms = elapsed
-        self._interval = max(frame.duration, MIN_FRAME_INTERVAL)
+        self._interval = frame.duration
         self._awaiting_render = True
         self.frameReady.emit(frame)
 
@@ -197,6 +206,7 @@ class AnimationPlayer(QObject):
             present()
             return
         self._presentation = present
+        self._frame_ready = self._clock()
         self._present()
 
     def _present(self) -> None:
@@ -221,7 +231,11 @@ class AnimationPlayer(QObject):
             self._last_presented = started
             # Rebase after late output. Each source frame gets its interval, with no catch-up burst.
             self._deadline = started + self._interval
-            self._decode()
+            # Time spent waiting for the presentation deadline already counts as idle.
+            active_time = self._frame_ready - self._frame_started + finished - started
+            idle_time = started - self._frame_ready
+            rest_ms = math.ceil((active_time * _PREVIEW_REST_RATIO - idle_time) * 1000)
+            self._decode_timer.start(min(2**31 - 1, max(1, rest_ms)))
 
     def abandon_frame(self) -> None:
         self.cancel_presentation()

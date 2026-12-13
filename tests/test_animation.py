@@ -161,18 +161,23 @@ def test_downsampling_sequentially_and_validating_timeline(tmp_path, monkeypatch
     source = VideoSource(path)
     try:
         assert source.info.duration == 7200
-        assert [source.read_next().index for _ in range(4)] == [0, 4, 8, 12]
+        frames = [source.read_next() for _ in range(4)]
+        assert [frame.index for frame in frames] == [0, 1, 2, 3]
+        assert [frame.duration for frame in frames] == pytest.approx([1 / 60] * 4)
         assert capture.seeks == []
+        source.set_playback(image_io.PlaybackSettings(30, 1, 0, None), restart=True)
+        assert [source.read_next().index for _ in range(4)] == [0, 2, 4, 6]
+        assert capture.seeks == [0]
         for start, end in [(float("nan"), 1.0), (0.0, float("inf")), (False, 1.0)]:
             with pytest.raises(ValueError):
                 source.set_playback(image_io.PlaybackSettings(15, 1, start, end))
         source.set_playback(image_io.PlaybackSettings(15, 2, 1.0, 1.2), restart=True)
         assert [source.read_next().index for _ in range(3)] == [60, 68, 60]
-        assert capture.seeks == [60, 60]
+        assert capture.seeks == [0, 60, 60]
         capture.corrupt_at = 63
         with pytest.raises(OSError, match="декодировать"):
             source.read_next()
-        assert capture.seeks == [60, 60]
+        assert capture.seeks == [0, 60, 60]
     finally:
         source.close()
 

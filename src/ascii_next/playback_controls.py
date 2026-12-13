@@ -7,7 +7,7 @@ from PySide6.QtGui import QValidator
 from PySide6.QtWidgets import QDoubleSpinBox, QHBoxLayout, QLabel, QSpinBox, QWidget
 
 from .i18n import tr
-from .image_io import MAX_ANIMATION_FPS, PlaybackSettings
+from .image_io import PlaybackSettings
 
 
 class TrimTime(QDoubleSpinBox):
@@ -56,8 +56,7 @@ class PlaybackControls(QWidget):
         layout.setSpacing(6)
 
         self.fps_spin = QSpinBox()
-        self.fps_spin.setRange(1, MAX_ANIMATION_FPS)
-        self.fps_spin.setValue(15)
+        self.fps_spin.setRange(0, 2**31 - 1)
         layout.addWidget(QLabel("FPS"))
         layout.addWidget(self.fps_spin)
 
@@ -96,7 +95,8 @@ class PlaybackControls(QWidget):
         return spin
 
     def retranslate(self) -> None:
-        self.fps_spin.setToolTip(tr("Предельная частота кадров при воспроизведении и экспорте."))
+        self.fps_spin.setSpecialValueText(tr("Авто"))
+        self.fps_spin.setToolTip(tr("Авто использует частоту кадров источника."))
         self.speed_label.setText(tr("Скорость"))
         self.start_label.setText(tr("Начало"))
         self.end_label.setText(tr("Конец"))
@@ -109,14 +109,14 @@ class PlaybackControls(QWidget):
         for spin in (self.start_spin, self.end_spin):
             spin.setSuffix("" if spin.timecode else tr(" с"))
 
-    def configure(self, duration: float | None, source_fps: float, speed: float = 1.0) -> None:
+    def configure(self, duration: float | None, output_fps: int | None, speed: float = 1.0) -> None:
         self._updating = True
         try:
             self._duration = duration
             limit = duration or 0
             self.start_spin.timecode = self.end_spin.timecode = limit >= 3600
             self._translate_trim()
-            self.fps_spin.setValue(max(1, min(MAX_ANIMATION_FPS, round(source_fps))))
+            self.fps_spin.setValue(output_fps or 0)
             self.speed_spin.setValue(speed)
             self.start_spin.setEnabled(limit > 0.01)
             self.end_spin.setEnabled(limit > 0.01)
@@ -130,7 +130,7 @@ class PlaybackControls(QWidget):
     def settings(self) -> PlaybackSettings:
         end = self.end_spin.value()
         return PlaybackSettings(
-            output_fps=self.fps_spin.value(),
+            output_fps=self.fps_spin.value() or None,
             speed=self.speed_spin.value(),
             start=self.start_spin.value(),
             end=self._duration

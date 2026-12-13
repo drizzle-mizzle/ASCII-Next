@@ -14,8 +14,6 @@ from .media.pixels import MAX_IMAGE_PIXELS as MAX_IMAGE_PIXELS
 from .media.pixels import TRANSPARENT_BACKGROUND as TRANSPARENT_BACKGROUND
 from .media.pixels import normalize_still_image as normalize_still_image
 from .media.pixels import validate_file_size
-from .media.playback import MAX_ANIMATION_FPS as MAX_ANIMATION_FPS
-from .media.playback import MIN_FRAME_INTERVAL as MIN_FRAME_INTERVAL
 from .media.playback import AnimationInfo as AnimationInfo
 from .media.playback import AnimationSource as AnimationSource
 from .media.playback import DecodedFrame as DecodedFrame

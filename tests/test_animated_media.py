@@ -95,6 +95,30 @@ def test_stills_and_multipage_tiff_are_not_treated_as_animations(tmp_path) -> No
         assert media.getpixel((0, 0)) == (255, 0, 0)
 
 
+@pytest.mark.parametrize(("speed", "expected"), [(1, [10] * 4), (2, [10] * 2)])
+def test_gif_export_keeps_fast_source_timing(app, tmp_path, speed, expected) -> None:
+    source = tmp_path / "fast.gif"
+    output = tmp_path / "art.gif"
+    first, *frames = [
+        Image.new("RGB", (20, 20), color) for color in ("red", "green", "blue", "white")
+    ]
+    first.save(source, save_all=True, append_images=frames, duration=10)
+    request = GifExport(
+        source,
+        output,
+        PlaybackSettings(None, speed, 0, None),
+        RenderSettings(columns=12),
+        resolve_font(FONT_PRESETS["monospace"]),
+        0.55,
+        "#E8EBF0",
+        "#16222B",
+        False,
+    )
+    export_gif(request)
+    with Image.open(output) as gif:
+        assert [gif.seek(i) or gif.info["duration"] for i in range(gif.n_frames)] == expected
+
+
 @pytest.mark.parametrize(
     ("encoding", "suffix", "transparent"),
     [
