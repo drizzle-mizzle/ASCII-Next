@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 
+from .charsets import CHARSET_PRESETS
 from .models import Algorithm, DitherMethod, RenderSettings, Resampling
 
 _BASE = RenderSettings()
@@ -15,7 +16,7 @@ RENDER_PRESETS: dict[str, tuple[str, RenderSettings]] = {
             algorithm=Algorithm.DITHERED,
             resampling=Resampling.LANCZOS,
             dither_method=DitherMethod.FLOYD_STEINBERG,
-            charset=" .,:;irsXA253hMHGS#9B&@",
+            charset=CHARSET_PRESETS["ascii_detailed"][1],
             contrast=1.05,
             sharpness=0.15,
         ),

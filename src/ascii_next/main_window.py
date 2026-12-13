@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from importlib.resources import as_file, files
+from importlib.resources import files
 from pathlib import Path
 
 from PIL import Image
@@ -18,7 +18,6 @@ from PySide6.QtWidgets import (
     QScrollArea,
     QSizePolicy,
     QSplitter,
-    QStyle,
     QToolBar,
     QToolButton,
     QVBoxLayout,
@@ -26,33 +25,38 @@ from PySide6.QtWidgets import (
 )
 
 from . import __version__
-from .animation import AnimationPlayer
 from .app import application_icon
 from .ascii_view import AsciiView
+from .charsets import CHARSET_PRESETS, charset_preset_key
 from .controls import SqueezePopup, ZoomControl
-from .engine import calculate_grid
+from .editor_settings import EditorSettings
+from .engine import MAX_STILL_PREVIEW_EDGE, calculate_grid
 from .exporters import export_png, export_text
 from .i18n import current_language, set_language, tr
-from .icons import crop_icon, squeeze_icon
+from .icons import action_icon, crop_icon, squeeze_icon
 from .image_io import (
     ANIMATION_EXTENSIONS,
+    STILL_EXTENSIONS,
+    AnimationSource,
     DecodedFrame,
+    PlaybackControllable,
     PlaybackSettings,
-    VideoSource,
-    load_image,
-    open_animation,
 )
 from .image_view import ImageView
+from .media_session import MediaLoad, MediaSessionController
 from .models import RenderResult, RenderSettings
+from .preview_playback import MAX_LIVE_FILTER_EDGE, PreviewPlaybackController, live_cell_budget
 from .settings_dialog import AppSettingsDialog
 from .settings_panel import SettingsPanel
 from .settings_store import AppPreferences, SettingsStore
+from .themes import Theme, ThemeManager, current_theme
 from .video_controls import VideoControls
-from .workers import RenderController
 
-_IMAGE_PATTERN = "*.png *.jpg *.jpeg *.bmp *.webp *.tif *.tiff"
+_IMAGE_PATTERN = " ".join(f"*{extension}" for extension in sorted(STILL_EXTENSIONS))
 _VIDEO_PATTERN = " ".join(f"*{extension}" for extension in sorted(ANIMATION_EXTENSIONS))
-_MAX_ANIMATION_CELLS = 500_000
+_FORMAT_LABEL = ", ".join(
+    extension[1:].upper() for extension in sorted(STILL_EXTENSIONS | ANIMATION_EXTENSIONS)
+)
 
 
 def _file_filter() -> str:
@@ -76,13 +80,17 @@ class MainWindow(QMainWindow):
         self._squeeze_vertical = 1.0
         self._animation_frame_index = -1
         self._animation_frame_serial = 0
-        self._resume_after_minimize = False
+        self._pending_frame: DecodedFrame | None = None
         self._ascii_zoom_percent = 100
         self._is_default_example = False
         self._settings = SettingsStore()
+        self._presets = self._settings.presets()
         self._preferences = self._settings.load_preferences()
         self._remember_settings = self._preferences.remember_settings
         set_language(self._preferences.language)
+        self._theme_key = self._settings.load_theme()
+        self._themes = ThemeManager.for_app()
+        self._themes.apply(self._theme_key)
 
         self.setWindowTitle("ASCII Next")
         self.setWindowIcon(application_icon())
@@ -90,57 +98,47 @@ class MainWindow(QMainWindow):
         self.resize(1320, 900)
         self.setAcceptDrops(True)
 
-        self._render_timer = QTimer(self)
-        self._render_timer.setSingleShot(True)
-        self._render_timer.setInterval(70)
-        self._render_timer.timeout.connect(self._request_render)
+        self._media = MediaSessionController(self)
+        self._media.loaded.connect(self._on_media_loaded)
+        self._resume_after_open_error = False
+        self._preview = PreviewPlaybackController(self)
+        self._preview.renderRequested.connect(self._request_render)
+        self._preview.presented.connect(self._on_result)
 
         self._squeeze_timer = QTimer(self)
         self._squeeze_timer.setSingleShot(True)
         self._squeeze_timer.setInterval(80)
         self._squeeze_timer.timeout.connect(self._refresh_display_image)
 
-        self._render_controller = RenderController(self)
-        self._render_controller.resultReady.connect(self._on_result)
+        self._render_controller = self._preview.renderer
         self._render_controller.renderingError.connect(self._on_render_error)
         self._render_controller.busyChanged.connect(self._on_busy_changed)
 
-        self.animation_player = AnimationPlayer(self)
+        self.animation_player = self._preview.player
         self.animation_player.frameReady.connect(self._on_animation_frame)
+        self.animation_player.framePresented.connect(self._update_frame_timing)
         self.animation_player.error.connect(self._on_animation_error)
         self.animation_player.playbackChanged.connect(self._on_playback_changed)
 
         self._create_actions()
         self._build_interface()
-        self._update_ascii_font()
+        self._themes.changed.connect(self._apply_theme)
+        self._apply_theme(current_theme())
         self._connect_signals()
         self._restore_state()
         self.retranslate()
         self._update_export_actions()
 
-        saved_directory = self._last_directory
         resource = files("ascii_next").joinpath("assets/default_landscape.png")
-        with as_file(resource) as default_path:
-            if not self.load_path(default_path):
-                self.statusBar().showMessage(tr("Демонстрация недоступна."))
-            else:
-                self._is_default_example = True
-        self._last_directory = saved_directory
-        self._update_source_presentation()
+        self._media.open(resource, example=True)
 
     def _create_actions(self) -> None:
         self.open_action = QAction(self)
         self.open_action.setShortcut("Ctrl+O")
-        self.open_action.setIcon(
-            self.style().standardIcon(QStyle.StandardPixmap.SP_DialogOpenButton)
-        )
         self.open_action.triggered.connect(self.open_file)
 
         self.export_text_action = QAction(self)
         self.export_text_action.setShortcut("Ctrl+S")
-        self.export_text_action.setIcon(
-            self.style().standardIcon(QStyle.StandardPixmap.SP_DialogSaveButton)
-        )
         self.export_text_action.triggered.connect(self.save_text)
 
         self.export_png_action = QAction(self)
@@ -152,9 +150,6 @@ class MainWindow(QMainWindow):
         self.copy_action.triggered.connect(self.copy_ascii)
 
         self.settings_action = QAction(self)
-        self.settings_action.setIcon(
-            self.style().standardIcon(QStyle.StandardPixmap.SP_FileDialogDetailedView)
-        )
         self.settings_action.triggered.connect(self.show_settings)
 
         self.toolbar = QToolBar()
@@ -192,7 +187,7 @@ class MainWindow(QMainWindow):
         self.main_splitter.addWidget(left_scroll)
 
         left_layout.addWidget(self._build_drop_zone())
-        self.settings_panel = SettingsPanel()
+        self.settings_panel = SettingsPanel(self._presets)
         left_layout.addWidget(self.settings_panel)
         left_layout.addStretch(1)
 
@@ -246,7 +241,6 @@ class MainWindow(QMainWindow):
         header.addWidget(self.processed_checkbox)
         self.crop_button = QToolButton()
         self.crop_button.setObjectName("cropButton")
-        self.crop_button.setIcon(crop_icon())
         self.crop_button.setIconSize(QSize(18, 18))
         self.crop_button.setFixedSize(34, 32)
         self.crop_button.setCheckable(True)
@@ -256,7 +250,6 @@ class MainWindow(QMainWindow):
         self.squeeze_popup = SqueezePopup(self)
         self.squeeze_button = QToolButton()
         self.squeeze_button.setObjectName("squeezeButton")
-        self.squeeze_button.setIcon(squeeze_icon())
         self.squeeze_button.setIconSize(QSize(18, 18))
         self.squeeze_button.setFixedSize(34, 32)
         self.squeeze_button.setEnabled(False)
@@ -328,15 +321,14 @@ class MainWindow(QMainWindow):
 
     def retranslate(self) -> None:
         self.open_action.setText(tr("Открыть…"))
-        self.export_text_action.setText(tr("Экспорт TXT"))
-        self.export_png_action.setText(tr("Экспорт PNG"))
+        self.export_text_action.setText(tr("Экспорт кадра в TXT"))
+        self.export_png_action.setText(tr("Экспорт кадра в PNG"))
         self.copy_action.setText(tr("Копировать ASCII"))
         self.settings_action.setText(tr("Настройки"))
         self.toolbar.setWindowTitle(tr("Основные действия"))
         self.drop_label.setText(tr("Перетащите изображение или видео сюда"))
         self.open_button.setText(tr("Выбрать файл…"))
-        self.original_title.setText(tr("Оригинал"))
-        self.ascii_title.setText(tr("ASCII — live"))
+        self.ascii_title.setText(tr("Живой ASCII"))
         self.playback_button.setToolTip(tr("Приостановить или продолжить живой предпросмотр"))
         self.processed_checkbox.setText(tr("Предпросмотр фильтров"))
         self.processed_checkbox.setAccessibleName(tr("Предпросмотр фильтров"))
@@ -349,9 +341,9 @@ class MainWindow(QMainWindow):
         )
         self.crop_button.setToolTip(tr("Кадрировать: перетащите рамку или её края"))
         self.crop_button.setAccessibleName(tr("Кадрировать изображение"))
-        self.squeeze_button.setAccessibleName(tr("Ужать изображение"))
+        self.squeeze_button.setAccessibleName(tr("Масштаб по осям"))
         self._update_squeeze_tooltip()
-        self.fit_button.setText(tr("Вписать"))
+        self.fit_button.setText(tr("По размеру области"))
         self.ascii_view.setPlaceholderText(tr("Здесь появится ASCII-изображение"))
         self.settings_panel.retranslate()
         self.squeeze_popup.retranslate()
@@ -364,15 +356,32 @@ class MainWindow(QMainWindow):
         self._update_result_label()
 
     def show_settings(self) -> None:
-        dialog = AppSettingsDialog(self, current_language(), self._remember_settings)
+        dialog = AppSettingsDialog(
+            self, current_language(), self._remember_settings, self._theme_key
+        )
         if not dialog.exec():
             return
         self._remember_settings = dialog.remember_settings
         selected_language = dialog.selected_language
         self._settings.save_app_options(selected_language, self._remember_settings)
+        self._theme_key = dialog.selected_theme
+        self._settings.save_theme(self._theme_key)
+        self._themes.apply(self._theme_key)
         if selected_language != current_language():
             set_language(selected_language)
             self.retranslate()
+
+    def _apply_theme(self, theme: Theme) -> None:
+        self.open_action.setIcon(action_icon("open"))
+        self.export_text_action.setIcon(action_icon("text"))
+        self.export_png_action.setIcon(action_icon("png"))
+        self.copy_action.setIcon(action_icon("copy"))
+        self.settings_action.setIcon(action_icon("settings"))
+        self.image_view.apply_theme(theme)
+        self.crop_button.setIcon(crop_icon())
+        self.squeeze_button.setIcon(squeeze_icon())
+        self.settings_panel.apply_theme()
+        self._update_ascii_font()
 
     def show_about(self) -> None:
         QMessageBox.about(
@@ -383,6 +392,11 @@ class MainWindow(QMainWindow):
         )
 
     def _update_source_presentation(self) -> None:
+        self.original_title.setText(
+            tr("Исходный кадр")
+            if self.animation_player.source is not None
+            else tr("Исходное изображение")
+        )
         if self._is_default_example:
             self.file_label.setText(tr("Встроенный пейзаж с луной"))
             self.file_label.setToolTip(tr("Откройте или перетащите своё изображение или видео"))
@@ -392,7 +406,7 @@ class MainWindow(QMainWindow):
             self.file_label.setToolTip(str(self._source_path))
             self.setWindowTitle(f"{self._source_path.name} — ASCII Next")
         else:
-            self.file_label.setText("PNG, JPEG, WebP, BMP, TIFF, GIF, MP4, MOV, MKV, AVI, WebM")
+            self.file_label.setText(_FORMAT_LABEL)
             self.setWindowTitle("ASCII Next")
 
     def _on_processed_toggled(self, visible: bool) -> None:
@@ -412,19 +426,19 @@ class MainWindow(QMainWindow):
 
     def _on_font_changed(self) -> None:
         self._update_ascii_font()
-        self._schedule_render()
 
     def _ascii_zoom_changed(self, percent: int) -> None:
         self._ascii_zoom_percent = percent
         self._update_ascii_font()
 
     def _video_playback_edited(self, settings: PlaybackSettings, restart: bool) -> None:
-        source = self.animation_player.source
-        if isinstance(source, VideoSource):
-            try:
-                source.set_playback(settings, restart=restart)
-            except ValueError as error:
-                self.statusBar().showMessage(str(error), 5000)
+        try:
+            self.animation_player.set_playback(settings, restart)
+        except ValueError as error:
+            self.statusBar().showMessage(str(error), 5000)
+        else:
+            if restart:
+                self._preview.invalidate()
 
     def _crop_toggled(self, enabled: bool) -> None:
         self.image_view.set_crop_enabled(enabled)
@@ -450,11 +464,11 @@ class MainWindow(QMainWindow):
 
     def _update_squeeze_tooltip(self) -> None:
         if self._squeeze_horizontal == 1.0 and self._squeeze_vertical == 1.0:
-            self.squeeze_button.setToolTip(tr("Ужимка по ширине и высоте"))
+            self.squeeze_button.setToolTip(tr("Масштаб по ширине и высоте"))
         else:
             self.squeeze_button.setToolTip(
                 tr(
-                    "Ужимка: ширина {horizontal:.0%}, высота {vertical:.0%}. Нажмите для настройки.",
+                    "Масштаб: ширина {horizontal:.0%}, высота {vertical:.0%}. Нажмите для настройки.",
                     horizontal=self._squeeze_horizontal,
                     vertical=self._squeeze_vertical,
                 )
@@ -467,13 +481,12 @@ class MainWindow(QMainWindow):
         self._squeeze_vertical = vertical
         self._update_squeeze_tooltip()
         self._result = None
-        self._render_controller.invalidate()
         self._update_export_actions()
         self.result_label.setText(tr("Пересчёт…"))
         self._squeeze_timer.start()
         self.statusBar().showMessage(
             tr(
-                "Ужимка: ширина {horizontal:.0%}, высота {vertical:.0%}",
+                "Масштаб: ширина {horizontal:.0%}, высота {vertical:.0%}",
                 horizontal=horizontal,
                 vertical=vertical,
             ),
@@ -488,9 +501,10 @@ class MainWindow(QMainWindow):
         return image.resize((width, height), Image.Resampling.LANCZOS)
 
     def _refresh_display_image(self) -> None:
-        if self._image is None:
+        image = self._pending_frame.image if self._pending_frame is not None else self._image
+        if image is None:
             return
-        self._display_image = self._squeeze_image(self._image)
+        self._display_image = self._squeeze_image(image)
         self.image_view.update_image(self._to_qimage(self._display_image))
         self._update_original_size_label()
         self._schedule_render()
@@ -522,6 +536,8 @@ class MainWindow(QMainWindow):
         self.playback_button.setAccessibleName(
             tr("Приостановить предпросмотр") if playing else tr("Продолжить предпросмотр")
         )
+        if self._result is not None:
+            self._update_result_label()
 
     def _current_settings(self) -> RenderSettings:
         return self.settings_panel.settings()
@@ -531,13 +547,13 @@ class MainWindow(QMainWindow):
 
     def _render_source(self) -> Image.Image:
         if self._display_image is None:
-            raise ValueError(tr("Изображение не загружено."))
+            raise ValueError(tr("Медиа не загружено."))
         crop_box = self.image_view.crop_box()
         return self._display_image.crop(crop_box) if crop_box is not None else self._display_image
 
     def _render_source_size(self) -> tuple[int, int]:
         if self._display_image is None:
-            raise ValueError(tr("Изображение не загружено."))
+            raise ValueError(tr("Медиа не загружено."))
         crop_box = self.image_view.crop_box()
         if crop_box is None:
             return self._display_image.size
@@ -546,7 +562,7 @@ class MainWindow(QMainWindow):
 
     def _update_original_size_label(self) -> None:
         if self._image is None or self._display_image is None or self._source_size is None:
-            self.original_size_label.setText(tr("Изображение не загружено"))
+            self.original_size_label.setText(tr("Медиа не загружено"))
             return
         text = f"{self._source_size[0]} × {self._source_size[1]} px"
         if self._image.size != self._source_size:
@@ -557,7 +573,7 @@ class MainWindow(QMainWindow):
             )
         if self._display_image.size != self._image.size:
             text += tr(
-                " · ужимка {width} × {height} px",
+                " · масштаб {width} × {height} px",
                 width=self._display_image.width,
                 height=self._display_image.height,
             )
@@ -588,7 +604,7 @@ class MainWindow(QMainWindow):
             self.image_view.set_grid(columns, rows)
         except ValueError as error:
             self.statusBar().showMessage(str(error))
-        self._render_timer.start()
+        self._preview.edit()
 
     def _request_render(self) -> None:
         if self._display_image is None:
@@ -598,12 +614,15 @@ class MainWindow(QMainWindow):
             settings = self._current_settings()
             settings.validate()
             columns, rows = calculate_grid(image.size, settings.columns, self._cell_aspect())
-            if self.animation_player.source is not None and columns * rows > _MAX_ANIMATION_CELLS:
-                raise ValueError(
+            budget = live_cell_budget(settings)
+            if self.animation_player.is_playing and columns * rows > budget:
+                self.animation_player.pause()
+                self.statusBar().showMessage(
                     tr(
-                        "Для живого предпросмотра результат ограничен 500 000 символами. "
-                        "Уменьшите ширину ASCII или выберите меньшую область."
-                    )
+                        "Пауза: для этого алгоритма в движении доступно до {limit} символов.",
+                        limit=budget,
+                    ),
+                    7000,
                 )
         except ValueError as error:
             self._on_render_error(str(error))
@@ -615,24 +634,36 @@ class MainWindow(QMainWindow):
             settings,
             self._cell_aspect(),
             include_preview=self.processed_checkbox.isChecked(),
+            preview_edge=MAX_LIVE_FILTER_EDGE
+            if self.animation_player.is_playing
+            else MAX_STILL_PREVIEW_EDGE,
         )
 
     def _update_result_label(self) -> None:
         if self._result is not None:
-            self.result_label.setText(
-                tr(
-                    "{columns} × {rows} символов · {elapsed:.1f} мс",
-                    columns=self._result.art.columns,
-                    rows=self._result.art.rows,
-                    elapsed=self._result.elapsed_ms,
-                )
+            text = tr(
+                "{columns} × {rows} символов · {elapsed:.1f} мс",
+                columns=self._result.art.columns,
+                rows=self._result.art.rows,
+                elapsed=self._result.elapsed_ms,
             )
+            fps = self.animation_player.actual_fps
+            if self.animation_player.is_playing and fps is not None:
+                text += tr(" · факт. {fps:.1f} кадр/с", fps=fps)
+            self.result_label.setText(text)
         elif self._display_image is None:
-            self.result_label.setText(tr("Ожидание изображения"))
+            self.result_label.setText(tr("Ожидание медиа"))
         else:
             self.result_label.setText(tr("Пересчёт…"))
 
     def _on_result(self, result: RenderResult) -> None:
+        if self._pending_frame is not None:
+            frame, self._pending_frame = self._pending_frame, None
+            self._image = frame.image
+            self._animation_frame_index = frame.index
+            self._animation_frame_serial += 1
+            self.image_view.update_image(self._to_qimage(self._display_image))
+            self._update_original_size_label()
         self._result = result
         vertical = self.ascii_view.verticalScrollBar().value()
         horizontal = self.ascii_view.horizontalScrollBar().value()
@@ -661,9 +692,25 @@ class MainWindow(QMainWindow):
         else:
             self.image_view.set_processed_image(None)
         self._update_result_label()
-        self.statusBar().showMessage(tr("Готово"), 2500)
+        if self.statusBar().currentMessage() == tr("Обработка…"):
+            self.statusBar().showMessage(tr("Готово"), 2500)
         self._update_export_actions()
-        self.animation_player.notify_render_complete()
+
+    def _update_frame_timing(self) -> None:
+        result = self._result
+        player = self.animation_player
+        if result is not None:
+            self.result_label.setToolTip(
+                tr(
+                    "Декодирование {decode:.1f} мс · ASCII {ascii:.1f} мс · фильтры {preview:.1f} мс · "
+                    "интерфейс {paint:.1f} мс · всего {total:.1f} мс",
+                    decode=player.decode_ms,
+                    ascii=result.ascii_ms,
+                    preview=result.preview_ms,
+                    paint=player.presentation_ms,
+                    total=player.total_ms,
+                )
+            )
 
     def _on_render_error(self, message: str) -> None:
         self._result = None
@@ -671,12 +718,12 @@ class MainWindow(QMainWindow):
         self.result_label.setText(tr("Превью не обновлено — проверьте параметры"))
         self.statusBar().showMessage(tr("Ошибка: {message}", message=message), 6000)
         self._update_export_actions()
-        self.animation_player.notify_render_complete()
+        self.animation_player.abandon_frame()
         if self.animation_player.source is not None:
             self.animation_player.pause()
 
     def _on_busy_changed(self, busy: bool) -> None:
-        if busy:
+        if busy and not self.statusBar().currentMessage():
             self.statusBar().showMessage(tr("Обработка…"))
 
     def _update_export_actions(self) -> None:
@@ -687,7 +734,11 @@ class MainWindow(QMainWindow):
 
     def open_file(self) -> None:
         path, _ = QFileDialog.getOpenFileName(
-            self, tr("Открыть изображение или видео"), self._last_directory, _file_filter()
+            self,
+            tr("Открыть изображение или видео"),
+            self._last_directory,
+            _file_filter(),
+            options=QFileDialog.Option.DontUseNativeDialog,
         )
         if path:
             self.load_path(path)
@@ -703,24 +754,27 @@ class MainWindow(QMainWindow):
             QImage.Format.Format_RGB888,
         ).copy()
 
-    def _set_source_details(self, path: Path) -> None:
-        self._is_default_example = False
+    def _set_source_details(self, path: Path, *, example: bool = False) -> None:
+        self._is_default_example = example
         self._source_path = path
         self._result = None
-        self._last_directory = str(path.parent)
+        self._pending_frame = None
+        self.result_label.setToolTip("")
+        if not example:
+            self._last_directory = str(path.parent)
         self._update_source_presentation()
         self.ascii_view.clear()
         self._update_export_actions()
 
-    def _set_still_image(self, path: Path, image: Image.Image) -> bool:
+    def _set_still_image(self, path: Path, image: Image.Image, *, example: bool = False) -> None:
         self.animation_player.stop()
-        self._render_timer.stop()
+        self._preview.invalidate()
         self._image = image
         self._source_size = image.size
         self._display_image = image
         self._animation_frame_index = -1
         self._animation_frame_serial = 0
-        self._set_source_details(path)
+        self._set_source_details(path, example=example)
         self._reset_squeeze()
         self.playback_button.setVisible(False)
         self.video_controls.setVisible(False)
@@ -733,11 +787,9 @@ class MainWindow(QMainWindow):
         self._update_original_size_label()
         self.result_label.setText(tr("Выполняется преобразование…"))
         self._schedule_render()
-        return True
 
-    def _set_animation(self, path: Path, source) -> None:
-        self._render_timer.stop()
-        self._render_controller.invalidate()
+    def _set_animation(self, path: Path, source: AnimationSource) -> None:
+        self._preview.invalidate()
         self._image = None
         self._display_image = None
         self._source_size = source.info.source_size
@@ -750,45 +802,54 @@ class MainWindow(QMainWindow):
         self.crop_button.setEnabled(False)
         self.squeeze_button.setEnabled(False)
         self.playback_button.setVisible(True)
-        is_video = isinstance(source, VideoSource)
-        self.video_controls.setVisible(is_video)
-        if is_video:
-            self.video_controls.configure(source.info.duration, source.info.fps)
-            self._video_playback_edited(self.video_controls.settings(), True)
+        duration, fps = source.info.duration, source.info.fps
+        can_trim = (
+            isinstance(source, PlaybackControllable) and duration is not None and fps is not None
+        )
+        self.video_controls.setVisible(can_trim)
+        if can_trim:
+            self.video_controls.configure(duration, fps)
         self.original_size_label.setText(
             f"{source.info.source_size[0]} × {source.info.source_size[1]} px · "
             + tr("декодирование…")
         )
         self.result_label.setText(tr("Декодирование первого кадра…"))
         self.animation_player.set_source(source)
+        self._update_source_presentation()
 
     def load_path(self, path: str | Path) -> bool:
-        path = Path(path)
-        try:
-            if path.suffix.lower() in ANIMATION_EXTENSIONS:
-                source = open_animation(path)
-                is_short_video = isinstance(source, VideoSource) and source.info.duration < 0.01
-                if source.info.frame_count <= 1 or is_short_video:
-                    if isinstance(source, VideoSource):
-                        try:
-                            image = source.read_next().image
-                        finally:
-                            source.close()
-                    else:
-                        source.close()
-                        image = load_image(path)
-                    return self._set_still_image(path, image)
-                self._set_animation(path, source)
-                return True
-            image = load_image(path)
-        except Exception as error:
+        self._resume_after_open_error |= self.animation_player.is_playing
+        self._preview.invalidate()
+        self.animation_player.abandon_frame()
+        self.animation_player.pause()
+        self._result = None
+        self._update_export_actions()
+        self.statusBar().showMessage(tr("Открытие файла…"))
+        return self._media.open(Path(path))
+
+    def _on_media_loaded(self, result: MediaLoad) -> None:
+        resume, self._resume_after_open_error = self._resume_after_open_error, False
+        self.statusBar().clearMessage()
+        if result.error is not None:
+            if result.example:
+                self.statusBar().showMessage(tr("Демонстрация недоступна."))
+                return
             QMessageBox.critical(
-                self,
-                tr("Не удалось открыть файл"),
-                f"{path}\n\n{error}",
+                self, tr("Не удалось открыть файл"), f"{result.path}\n\n{result.error}"
             )
-            return False
-        return self._set_still_image(path, image)
+            if resume:
+                self.animation_player.play()
+            self._schedule_render()
+        elif isinstance(result.content, Image.Image):
+            self._set_still_image(result.path, result.content, example=result.example)
+            if result.example and self._presets.invalid_count:
+                self.statusBar().showMessage(
+                    tr("Не удалось загрузить некоторые сохранённые пресеты."), 8000
+                )
+        elif result.content is not None:
+            self._set_animation(result.path, result.content)
+            if self.isMinimized():
+                self._preview.set_minimized(True)
 
     def _on_animation_frame(self, frame: DecodedFrame) -> None:
         source = self.animation_player.source
@@ -796,7 +857,7 @@ class MainWindow(QMainWindow):
             return
         self._squeeze_timer.stop()
         first_frame = self._image is None
-        self._image = frame.image
+        previous_size = self._display_image.size if self._display_image is not None else None
         self._source_size = source.info.source_size
         self._display_image = self._squeeze_image(frame.image)
         if first_frame:
@@ -804,29 +865,32 @@ class MainWindow(QMainWindow):
             self.crop_button.setEnabled(True)
             self.squeeze_button.setEnabled(True)
             self.image_view.set_grid_visible(self.settings_panel.grid_checkbox.isChecked())
-        else:
+        elif self._display_image.size != previous_size:
             self.image_view.update_image(self._to_qimage(self._display_image))
-        self._animation_frame_index = frame.index
-        self._animation_frame_serial += 1
-        self.playback_button.setToolTip(
+        self._pending_frame = frame
+        count = source.info.frame_count
+        tooltip = (
             tr(
                 "{kind}: кадр {index} из {count}. Нажмите для паузы или продолжения.",
                 kind=source.info.kind,
                 index=frame.index + 1,
-                count=source.info.frame_count,
+                count=count,
             )
+            if count is not None
+            else tr("{kind}: кадр {index}", kind=source.info.kind, index=frame.index + 1)
         )
-        self._update_original_size_label()
-        self._schedule_render()
+        self.playback_button.setToolTip(tooltip)
+        self._preview.frame()
 
     def _on_animation_error(self, message: str) -> None:
         self.animation_player.stop()
-        self._render_timer.stop()
+        self._preview.invalidate()
         self._squeeze_timer.stop()
         self._render_controller.invalidate()
         self._image = None
         self._display_image = None
         self._source_size = None
+        self._pending_frame = None
         self._result = None
         self.image_view.set_image(QImage())
         self.crop_button.setChecked(False)
@@ -837,21 +901,27 @@ class MainWindow(QMainWindow):
         self.video_controls.setVisible(False)
         self._update_original_size_label()
         self._update_export_actions()
+        self._update_source_presentation()
         self.result_label.setText(tr("Воспроизведение остановлено"))
         QMessageBox.critical(self, tr("Ошибка живого предпросмотра"), message)
 
     def save_text(self) -> None:
         if self._result is None:
             return
+        art = self._result.art
         stem = self._source_path.stem if self._source_path else "ascii"
         suggested = str(Path(self._last_directory) / f"{stem}_ascii.txt")
         path, _ = QFileDialog.getSaveFileName(
-            self, tr("Сохранить ASCII"), suggested, tr("Текстовый файл (*.txt)")
+            self,
+            tr("Сохранить ASCII"),
+            suggested,
+            tr("Текстовый файл (*.txt)"),
+            options=QFileDialog.Option.DontUseNativeDialog,
         )
         if not path:
             return
         try:
-            export_text(self._result.art, path)
+            export_text(art, path)
         except OSError as error:
             QMessageBox.critical(self, tr("Ошибка экспорта"), str(error))
             return
@@ -860,15 +930,21 @@ class MainWindow(QMainWindow):
     def save_png(self) -> None:
         if self._result is None:
             return
+        font = self.settings_panel.ascii_font()
+        art = self._result.art
         stem = self._source_path.stem if self._source_path else "ascii"
         suggested = str(Path(self._last_directory) / f"{stem}_ascii.png")
         path, _ = QFileDialog.getSaveFileName(
-            self, tr("Сохранить PNG"), suggested, tr("Изображение PNG (*.png)")
+            self,
+            tr("Сохранить PNG"),
+            suggested,
+            tr("Изображение PNG (*.png)"),
+            options=QFileDialog.Option.DontUseNativeDialog,
         )
         if not path:
             return
         try:
-            export_png(self._result.art, self.settings_panel.ascii_font(), path)
+            export_png(art, font, path)
         except (OSError, ValueError) as error:
             QMessageBox.critical(self, tr("Ошибка экспорта"), str(error))
             return
@@ -901,14 +977,25 @@ class MainWindow(QMainWindow):
 
     def _restore_state(self) -> None:
         preferences = self._preferences
-        if preferences.render_settings is not None:
-            self.settings_panel.apply_settings(preferences.render_settings, None)
-        self.settings_panel.apply_font_preferences(
-            preferences.font_family,
-            preferences.font_preset,
-            preferences.font_size,
-        )
-        self.settings_panel.grid_checkbox.setChecked(preferences.grid_visible)
+        if preferences.render_settings is not None or preferences.font_family:
+            render = preferences.render_settings or RenderSettings()
+            charset = preferences.charset_preset
+            if charset == "custom":
+                charset = None
+            elif charset not in CHARSET_PRESETS or CHARSET_PRESETS[charset][1] != render.charset:
+                charset = charset_preset_key(render.charset)
+            self.settings_panel.apply_editor_settings(
+                EditorSettings(
+                    render,
+                    charset,
+                    preferences.font_family,
+                    preferences.font_preset,
+                    preferences.font_size,
+                    preferences.grid_visible,
+                ),
+                preferences.editor_preset,
+                restore=True,
+            )
         self.processed_checkbox.setChecked(preferences.processed_visible)
         self._last_directory = preferences.last_directory
 
@@ -922,30 +1009,27 @@ class MainWindow(QMainWindow):
 
     def changeEvent(self, event: QEvent) -> None:
         if event.type() == QEvent.Type.WindowStateChange:
-            if self.isMinimized():
-                self._resume_after_minimize = self.animation_player.is_playing
-                self.animation_player.pause()
-            elif self._resume_after_minimize:
-                self._resume_after_minimize = False
-                self.animation_player.play()
+            self._preview.set_minimized(self.isMinimized())
         super().changeEvent(event)
 
     def closeEvent(self, event: QCloseEvent) -> None:
-        self._resume_after_minimize = False
-        self._render_timer.stop()
         self._squeeze_timer.stop()
-        self.animation_player.shutdown()
+        self._media.shutdown()
+        self._preview.shutdown()
+        editor = self.settings_panel.editor_settings()
         self._settings.save_preferences(
             AppPreferences(
-                render_settings=self._current_settings(),
-                font_family=self.settings_panel.font_family,
-                font_preset=self.settings_panel.font_preset_key,
-                font_size=self.settings_panel.font_size_value,
-                grid_visible=self.settings_panel.grid_checkbox.isChecked(),
+                render_settings=editor.render,
+                font_family=editor.font_family,
+                font_preset=editor.font_preset,
+                font_size=editor.font_size,
+                grid_visible=editor.grid_visible,
                 processed_visible=self.processed_checkbox.isChecked(),
                 last_directory=self._last_directory,
                 language=current_language(),
                 remember_settings=self._remember_settings,
+                editor_preset=self.settings_panel.preset_key,
+                charset_preset=editor.charset_preset,
             )
         )
         self._settings.save_geometry(
@@ -954,5 +1038,4 @@ class MainWindow(QMainWindow):
             self.right_splitter.saveState(),
         )
         self._settings.sync()
-        self._render_controller.shutdown()
         super().closeEvent(event)

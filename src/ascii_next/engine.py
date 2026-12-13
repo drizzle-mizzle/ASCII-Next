@@ -19,6 +19,7 @@ _RESAMPLING = {
 _LUMINANCE_WEIGHTS = np.array([0.2126, 0.7152, 0.0722], dtype=np.float32)
 
 CancellationCheck = Callable[[], bool]
+MAX_STILL_PREVIEW_EDGE = 1400
 
 
 class RenderCancelled(Exception):
@@ -99,13 +100,14 @@ def render_processed_preview(
     settings: RenderSettings,
     *,
     cancelled: CancellationCheck | None = None,
+    maximum_edge: int = MAX_STILL_PREVIEW_EDGE,
 ) -> Image.Image:
     """Return the actual grayscale tone supplied to the character algorithms."""
     _check_cancelled(cancelled)
     settings.validate()
     if image.width <= 0 or image.height <= 0:
         raise ValueError(tr("Изображение имеет некорректные размеры."))
-    scale = min(1.0, 1400.0 / max(image.size))
+    scale = min(1.0, maximum_edge / max(image.size))
     width = max(1, round(image.width * scale))
     height = max(1, round(image.height * scale))
     preview_settings = replace(settings, columns=width)

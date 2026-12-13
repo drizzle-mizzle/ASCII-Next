@@ -11,7 +11,7 @@ from ascii_next.fonts import (
 
 
 def test_steam_preset_uses_the_store_body_font_stack() -> None:
-    preset = FONT_PRESETS["steam_reviews"]
+    preset = FONT_PRESETS["arial"]
     assert preset.families == ("Arial", "Helvetica", "sans-serif")
     assert resolve_installed_family(preset, ["Verdana", "Helvetica"]) == "Helvetica"
     assert resolve_installed_family(preset, ["arial"]) == "arial"
@@ -41,11 +41,11 @@ def test_web_fonts_are_available_in_the_font_chooser(app, tmp_path, font_familie
         window.show()
         app.processEvents()
         window.settings_panel.font_preset_combo.setCurrentIndex(
-            window.settings_panel.font_preset_combo.findData("steam_reviews")
+            window.settings_panel.font_preset_combo.findData("arial")
         )
-        expected = resolve_font_family(FONT_PRESETS["steam_reviews"])
+        expected = resolve_font_family(FONT_PRESETS["arial"])
         assert window.ascii_view.font().family() == expected
-        assert window.settings_panel.font_preset_combo.currentData() == "steam_reviews"
+        assert window.settings_panel.font_preset_combo.currentData() == "arial"
         assert not window.settings_panel.font_notice_label.isHidden()
         assert not QFontInfo(window.ascii_view.font()).fixedPitch()
         assert window._cell_aspect() == (
@@ -96,7 +96,7 @@ def test_selected_font_preset_is_restored(app, tmp_path, font_families) -> None:
     configure_test_settings(tmp_path)
     first = MainWindow()
     first.settings_panel.font_preset_combo.setCurrentIndex(
-        first.settings_panel.font_preset_combo.findData("steam_reviews")
+        first.settings_panel.font_preset_combo.findData("arial")
     )
     expected = first.ascii_view.font().family()
     first.close()
@@ -104,7 +104,7 @@ def test_selected_font_preset_is_restored(app, tmp_path, font_families) -> None:
 
     second = MainWindow()
     try:
-        assert second.settings_panel.font_preset_combo.currentData() == "steam_reviews"
+        assert second.settings_panel.font_preset_combo.currentData() == "arial"
         assert second.ascii_view.font().family() == expected
     finally:
         second.close()

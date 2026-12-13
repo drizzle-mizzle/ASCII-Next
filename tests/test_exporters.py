@@ -30,7 +30,7 @@ def test_png_export_fits_the_widest_proportional_text_line(app, tmp_path, font_f
     from ascii_next.fonts import FONT_PRESETS, resolve_font
 
     art = AsciiArt("iii\nWWW", 3, 2)
-    font = resolve_font(FONT_PRESETS["steam_reviews"])
+    font = resolve_font(FONT_PRESETS["arial"])
     metrics = QFontMetrics(font)
     assert metrics.horizontalAdvance("WWW") > metrics.horizontalAdvance("iii")
     path = tmp_path / "proportional.png"

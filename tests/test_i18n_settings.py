@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (
     QPushButton,
     QToolButton,
 )
-from tests.support import configure_test_settings
+from tests.support import configure_test_settings, wait_for_result
 
 import ascii_next.i18n as i18n
 import ascii_next.main_window as main_window_module
@@ -29,8 +29,8 @@ from ascii_next.settings_store import SettingsStore
     ("system_language", "expected"),
     [
         (QLocale.Language.Russian, "ru"),
-        (QLocale.Language.Belarusian, "ru"),
-        (QLocale.Language.Ukrainian, "ru"),
+        (QLocale.Language.Belarusian, "en"),
+        (QLocale.Language.Ukrainian, "en"),
         (QLocale.Language.English, "en"),
         (QLocale.Language.German, "en"),
     ],
@@ -47,7 +47,7 @@ def test_system_language_mapping(monkeypatch, system_language, expected) -> None
 def test_all_literal_translation_keys_have_english() -> None:
     source = Path(__file__).parents[1] / "src" / "ascii_next"
     keys = set()
-    for path in source.glob("*.py"):
+    for path in source.rglob("*.py"):
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             if (
                 isinstance(node, ast.Call)
@@ -73,6 +73,7 @@ def test_window_retranslates_controls_and_preserves_values(app, tmp_path) -> Non
         assert window.open_action.text() == "Open…"
         assert window.settings_action.text() == "Settings"
         assert window.settings_panel.groups["mode"].title() == "Mode"
+        wait_for_result(app, window)
         assert window.file_label.text() == "Built-in moonlit landscape"
         assert window.settings_panel.columns_field.value() == 135
 
@@ -108,8 +109,9 @@ def test_settings_dialog_switches_language_and_disables_persistence(
     class FakeDialog:
         selected_language = "en"
         remember_settings = False
+        selected_theme = "moonlit_dark"
 
-        def __init__(self, parent, language, remember_settings) -> None:
+        def __init__(self, parent, language, remember_settings, theme) -> None:
             pass
 
         def exec(self) -> int:

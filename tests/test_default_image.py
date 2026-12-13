@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from tests.support import configure_test_settings, wait_for_result
+from tests.support import configure_test_settings, wait_for_result, wait_until
 
 import ascii_next.main_window as main_window_module
 from ascii_next.app import application_icon
@@ -44,7 +44,7 @@ def test_missing_builtin_landscape_is_nonfatal(app, tmp_path, monkeypatch) -> No
     try:
         assert window._image is None
         assert window._result is None
-        assert window.statusBar().currentMessage() == "Демонстрация недоступна."
+        wait_until(app, lambda: window.statusBar().currentMessage() == "Демонстрация недоступна.")
         assert not window.export_text_action.isEnabled()
     finally:
         window.close()

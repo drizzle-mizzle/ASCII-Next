@@ -1,396 +1,531 @@
 from __future__ import annotations
 
-from PySide6.QtCore import QSignalBlocker, Signal
-from PySide6.QtGui import QFont, QFontInfo, QFontMetrics
+from dataclasses import replace
+
+from PySide6.QtCore import QSignalBlocker, QSize, Qt, Signal
+from PySide6.QtGui import QFont, QFontDatabase, QFontInfo, QFontMetrics
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QFontComboBox,
     QFormLayout,
     QGroupBox,
+    QHBoxLayout,
+    QInputDialog,
     QLabel,
     QLineEdit,
+    QMessageBox,
     QPushButton,
     QSpinBox,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
 
 from .charsets import CHARSET_PRESETS, charset_preset_key
-from .controls import SliderField
-from .fonts import FONT_PRESETS, matching_font_preset, resolve_font
+from .controls import ScrollWheelGuard, SliderField
+from .editor_settings import EditorSettings
+from .fonts import FONT_PRESETS, matching_font_preset, normalize_font_preset, resolve_font
 from .i18n import tr
+from .icons import reset_icon
 from .models import Algorithm, DitherMethod, RenderSettings, Resampling
+from .preset_store import PresetStore
 from .presets import RENDER_PRESETS
+from .setting_specs import DEFAULT_FONT_PRESET, FONT_SIZE, POSTERIZE_LEVELS
 
 
 class SettingsPanel(QWidget):
-    """Own render controls and their synchronization with the current settings."""
-
     settingsChanged = Signal()
     asciiFontChanged = Signal()
 
-    def __init__(self, parent: QWidget | None = None) -> None:
+    def __init__(self, presets: PresetStore, parent: QWidget | None = None) -> None:
         super().__init__(parent)
+        self._presets = presets
         self._loading_controls = False
+        self._base_key: str | None = "universal"
+        self._base = EditorSettings()
         self._ascii_font = QFont()
         self.groups: dict[str, QGroupBox] = {}
         self.forms: dict[str, QFormLayout] = {}
+        self._fields: dict[str, tuple[QWidget, QToolButton, QLabel | None, str]] = {}
+        self._wheel_guard = ScrollWheelGuard(self)
         self._build_interface()
-        self._initialize_font()
-        self._connect_signals()
-        self.apply_settings(RENDER_PRESETS["universal"][1], "universal")
+        self._defaults = EditorSettings(
+            charset_preset=charset_preset_key(RenderSettings().charset),
+            font_family=resolve_font(FONT_PRESETS[DEFAULT_FONT_PRESET]).family(),
+        )
         self.retranslate()
+        self.apply_editor_settings(self._defaults, "universal")
 
     def _build_interface(self) -> None:
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(10)
-        layout.addWidget(self._build_mode_group())
-        layout.addWidget(self._build_format_group())
-        layout.addWidget(self._build_tone_group())
-        layout.addWidget(self._build_dither_group())
-        layout.addWidget(self._build_edge_group())
+
+        self.preset_combo = self._combo()
+        self.preset_combo.currentIndexChanged.connect(self._preset_selected)
+        layout.addWidget(self.preset_combo)
+        bar = QHBoxLayout()
+        self.save_preset_button = QPushButton()
+        self.save_preset_button.clicked.connect(self._save_preset)
+        self.save_preset_button.setEnabled(not self._presets.read_only)
+        self.delete_preset_button = QPushButton()
+        self.delete_preset_button.clicked.connect(self._delete_preset)
+        bar.addWidget(self.save_preset_button)
+        bar.addWidget(self.delete_preset_button)
+        layout.addLayout(bar)
+
+        self._group(layout, "mode")
+        self.algorithm_combo = self._add(
+            "mode",
+            "algorithm",
+            "Алгоритм",
+            self._combo(
+                {
+                    Algorithm.CLASSIC.value: "Классический",
+                    Algorithm.DITHERED.value: "Дизеринг",
+                    Algorithm.STRUCTURAL.value: "Контуры",
+                }
+            ),
+        )
+        self.resampling_combo = self._add(
+            "mode",
+            "resampling",
+            "Метод масштабирования",
+            self._combo(
+                {
+                    Resampling.AREA.value: "Area — усреднение",
+                    Resampling.LANCZOS.value: "Lanczos — гладкий",
+                    Resampling.NEAREST.value: "Nearest — пиксели",
+                }
+            ),
+        )
+
+        self._group(layout, "format")
+        self.columns_field = self._slider("format", "columns", "Ширина, симв.")
+        self.font_preset_combo = self._add(
+            "format",
+            "font_preset",
+            "Пресет шрифта",
+            self._combo(
+                {
+                    None: "Пользовательский",
+                    **{key: preset.title for key, preset in FONT_PRESETS.items()},
+                }
+            ),
+        )
+        font_combo = QFontComboBox()
+        font_combo.setFontFilters(QFontComboBox.FontFilter.AllFonts)
+        font_combo.setSizeAdjustPolicy(
+            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+        )
+        font_combo.setMinimumContentsLength(8)
+        self.font_combo = self._add("format", "font_family", "Шрифт", font_combo)
+        font_size = QSpinBox()
+        font_size.setRange(FONT_SIZE.minimum, FONT_SIZE.maximum)
+        font_size.setSingleStep(FONT_SIZE.step)
+        font_size.setSuffix(FONT_SIZE.suffix)
+        self.font_size = self._add("format", "font_size", "Размер шрифта", font_size)
+        self.font_notice_label = QLabel()
+        self.font_notice_label.setObjectName("fontNoticeLabel")
+        self.font_notice_label.setWordWrap(True)
+        self.font_notice_label.hide()
+        self.forms["format"].addRow(self.font_notice_label)
+
+        self.charset_preset_combo = self._add(
+            "format",
+            "charset_preset",
+            "Набор символов",
+            self._combo(
+                {
+                    None: "Пользовательский",
+                    **{key: title for key, (title, _) in CHARSET_PRESETS.items()},
+                }
+            ),
+        )
+        charset_edit = QLineEdit()
+        charset_edit.setClearButtonEnabled(True)
+        self.charset_edit = self._add("format", "charset", "Пользовательский набор", charset_edit)
+        self.grid_checkbox = self._add(
+            "format", "grid_visible", "Показывать сетку на оригинале", QCheckBox()
+        )
+
+        self._group(layout, "tone")
+        self.brightness_field = self._slider("tone", "brightness", "Яркость")
+        self.contrast_field = self._slider("tone", "contrast", "Контраст")
+        self.gamma_field = self._slider("tone", "gamma", "Гамма")
+        self.smoothing_field = self._slider("tone", "smoothing", "Сглаживание")
+        self.local_contrast_field = self._slider("tone", "local_contrast", "Локальный контраст")
+        self.sharpness_field = self._slider("tone", "sharpness", "Резкость")
+        self.posterize_combo = self._add(
+            "tone",
+            "posterize_levels",
+            "Постеризация",
+            self._combo({value: str(value) if value else "Выкл" for value in POSTERIZE_LEVELS}),
+        )
+        self.autocontrast_checkbox = self._add("tone", "autocontrast", "Автоконтраст", QCheckBox())
+        self.cutoff_field = self._slider("tone", "cutoff", "Отсечение гистограммы")
+        self.invert_checkbox = self._add("tone", "invert", "Инвертировать яркость", QCheckBox())
+
+        self.dither_group = self._group(layout, "dither")
+        self.dither_method_combo = self._add(
+            "dither",
+            "dither_method",
+            "Метод",
+            self._combo(
+                {
+                    DitherMethod.FLOYD_STEINBERG.value: "Floyd–Steinberg",
+                    DitherMethod.ORDERED.value: "Bayer 8×8",
+                }
+            ),
+        )
+        self.dither_strength_field = self._slider("dither", "dither_strength", "Интенсивность")
+        self.edge_group = self._group(layout, "edge")
+        self.edge_strength_field = self._slider("edge", "edge_strength", "Интенсивность")
+        self.edge_threshold_field = self._slider("edge", "edge_threshold", "Порог")
 
         self.reset_button = QPushButton()
         self.reset_button.clicked.connect(self.reset_settings)
         layout.addWidget(self.reset_button)
 
-    def _register_group(self, key: str) -> tuple[QGroupBox, QFormLayout]:
+    def _group(self, layout: QVBoxLayout, key: str) -> QGroupBox:
         group = QGroupBox()
-        form = self._make_form(group)
-        self.groups[key] = group
-        self.forms[key] = form
-        return group, form
-
-    def _build_mode_group(self) -> QGroupBox:
-        group, form = self._register_group("mode")
-        self.preset_combo = QComboBox()
-        self.preset_combo.addItem("Пользовательский", None)
-        for key, (title, _) in RENDER_PRESETS.items():
-            self.preset_combo.addItem(title, key)
-        form.addRow("Предустановка", self.preset_combo)
-
-        self.algorithm_combo = QComboBox()
-        self.algorithm_combo.addItem("Классический", Algorithm.CLASSIC.value)
-        self.algorithm_combo.addItem("Дизеринг", Algorithm.DITHERED.value)
-        self.algorithm_combo.addItem("Контуры", Algorithm.STRUCTURAL.value)
-        form.addRow("Алгоритм", self.algorithm_combo)
-
-        self.resampling_combo = QComboBox()
-        self.resampling_combo.addItem("Area — усреднение", Resampling.AREA.value)
-        self.resampling_combo.addItem("Lanczos — гладкий", Resampling.LANCZOS.value)
-        self.resampling_combo.addItem("Nearest — пиксели", Resampling.NEAREST.value)
-        form.addRow("Семплинг", self.resampling_combo)
-        return group
-
-    def _build_format_group(self) -> QGroupBox:
-        group, form = self._register_group("format")
-        self.columns_field = SliderField(20, 400, 5, 120, decimals=0, scale=1.0)
-        form.addRow("Ширина", self.columns_field)
-
-        self.font_preset_combo = QComboBox()
-        self.font_preset_combo.addItem("Пользовательский", None)
-        for key, preset in FONT_PRESETS.items():
-            self.font_preset_combo.addItem(preset.title, key)
-        form.addRow("Пресет шрифта", self.font_preset_combo)
-
-        self.font_combo = QFontComboBox()
-        self.font_combo.setFontFilters(QFontComboBox.FontFilter.AllFonts)
-        form.addRow("Шрифт", self.font_combo)
-
-        self.font_size = QSpinBox()
-        self.font_size.setRange(6, 32)
-        self.font_size.setValue(11)
-        self.font_size.setSuffix(" pt")
-        form.addRow("Размер", self.font_size)
-
-        self.font_notice_label = self._build_font_notice()
-        form.addRow("", self.font_notice_label)
-
-        self.charset_preset_combo = QComboBox()
-        self.charset_preset_combo.addItem("Пользовательский", None)
-        for key, (title, _) in CHARSET_PRESETS.items():
-            self.charset_preset_combo.addItem(title, key)
-        form.addRow("Набор", self.charset_preset_combo)
-
-        self.charset_edit = QLineEdit()
-        self.charset_edit.setClearButtonEnabled(True)
-        form.addRow("Символы", self.charset_edit)
-
-        self.grid_checkbox = QCheckBox()
-        self.grid_checkbox.setChecked(True)
-        form.addRow("", self.grid_checkbox)
+        form = QFormLayout(group)
+        form.setContentsMargins(7, 12, 7, 7)
+        form.setHorizontalSpacing(6)
+        form.setVerticalSpacing(7)
+        form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
+        form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
+        self.groups[key], self.forms[key] = group, form
+        layout.addWidget(group)
         return group
 
     @staticmethod
-    def _build_font_notice() -> QLabel:
-        label = QLabel()
-        label.setObjectName("fontNoticeLabel")
-        label.setWordWrap(True)
-        label.setVisible(False)
-        return label
+    def _combo(options: dict | None = None) -> QComboBox:
+        combo = QComboBox()
+        combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        combo.setMinimumContentsLength(7)
+        for key, title in (options or {}).items():
+            combo.addItem(title, key)
+            combo.setItemData(combo.count() - 1, title, Qt.ItemDataRole.UserRole + 1)
+        return combo
 
-    def _build_tone_group(self) -> QGroupBox:
-        group, form = self._register_group("tone")
-        self.brightness_field = SliderField(-1.0, 1.0, 0.05, 0.0)
-        form.addRow("Яркость", self.brightness_field)
-        self.contrast_field = SliderField(0.2, 3.0, 0.05, 1.1)
-        form.addRow("Контраст", self.contrast_field)
-        self.gamma_field = SliderField(0.3, 3.0, 0.05, 1.0)
-        form.addRow("Гамма", self.gamma_field)
-        self.smoothing_field = SliderField(0.0, 1.0, 0.05, 0.0)
-        form.addRow("Сглаживание", self.smoothing_field)
-        self.local_contrast_field = SliderField(0.0, 1.0, 0.05, 0.0)
-        form.addRow("Лок. контраст", self.local_contrast_field)
-        self.sharpness_field = SliderField(0.0, 2.0, 0.05, 0.2)
-        form.addRow("Детализация", self.sharpness_field)
-        self.posterize_combo = QComboBox()
-        self.posterize_combo.addItem("Выкл", 0)
-        for levels in range(2, 17):
-            self.posterize_combo.addItem(str(levels), levels)
-        form.addRow("Постеризация", self.posterize_combo)
-        self.autocontrast_checkbox = QCheckBox()
-        form.addRow("", self.autocontrast_checkbox)
-        self.cutoff_field = SliderField(0.0, 10.0, 0.5, 1.0, decimals=1, suffix=" %")
-        form.addRow("Отсечение", self.cutoff_field)
-        self.invert_checkbox = QCheckBox()
-        form.addRow("", self.invert_checkbox)
-        return group
+    def _slider(self, group: str, key: str, title: str) -> SliderField:
+        return self._add(group, key, title, SliderField.for_setting(key))
 
-    def _build_dither_group(self) -> QGroupBox:
-        self.dither_group, form = self._register_group("dither")
-        self.dither_method_combo = QComboBox()
-        self.dither_method_combo.addItem("Floyd–Steinberg", DitherMethod.FLOYD_STEINBERG.value)
-        self.dither_method_combo.addItem("Bayer 8×8", DitherMethod.ORDERED.value)
-        form.addRow("Метод", self.dither_method_combo)
-        self.dither_strength_field = SliderField(0.0, 1.5, 0.05, 0.75)
-        form.addRow("Сила", self.dither_strength_field)
-        return self.dither_group
-
-    def _build_edge_group(self) -> QGroupBox:
-        self.edge_group, form = self._register_group("edge")
-        self.edge_strength_field = SliderField(0.0, 3.0, 0.05, 1.4)
-        form.addRow("Сила", self.edge_strength_field)
-        self.edge_threshold_field = SliderField(0.01, 1.0, 0.01, 0.12)
-        form.addRow("Порог", self.edge_threshold_field)
-        return self.edge_group
-
-    @staticmethod
-    def _make_form(group: QGroupBox) -> QFormLayout:
-        layout = QFormLayout(group)
-        layout.setContentsMargins(9, 14, 9, 9)
-        layout.setHorizontalSpacing(9)
-        layout.setVerticalSpacing(9)
-        layout.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
-        return layout
-
-    def _connect_signals(self) -> None:
-        self.preset_combo.currentIndexChanged.connect(self._preset_selected)
-        for combo in (self.algorithm_combo, self.resampling_combo, self.posterize_combo):
-            combo.currentIndexChanged.connect(self._on_parameter_changed)
-        for field in (
-            self.columns_field,
-            self.brightness_field,
-            self.contrast_field,
-            self.gamma_field,
-            self.smoothing_field,
-            self.local_contrast_field,
-            self.sharpness_field,
-            self.cutoff_field,
-        ):
-            field.valueChanged.connect(self._on_parameter_changed)
-
-        self.dither_method_combo.currentIndexChanged.connect(self._dither_parameter_changed)
-        self.dither_strength_field.valueChanged.connect(self._dither_parameter_changed)
-        self.edge_strength_field.valueChanged.connect(self._edge_parameter_changed)
-        self.edge_threshold_field.valueChanged.connect(self._edge_parameter_changed)
-        self.charset_preset_combo.currentIndexChanged.connect(self._charset_preset_selected)
-        self.charset_edit.textChanged.connect(self._on_charset_changed)
-        self.autocontrast_checkbox.toggled.connect(self._on_parameter_changed)
-        self.invert_checkbox.toggled.connect(self._on_parameter_changed)
-        self.font_preset_combo.currentIndexChanged.connect(self._font_preset_selected)
-        self.font_combo.currentFontChanged.connect(self._on_font_changed)
-        self.font_size.valueChanged.connect(self._on_font_changed)
-
-    def _initialize_font(self) -> None:
-        self.font_combo.setCurrentFont(resolve_font(FONT_PRESETS["monospace"]))
-        self._sync_font_preset("monospace")
-        self._update_ascii_font()
-
-    def _font_preset_matches(self, key: str | None, family: str) -> bool:
-        return (
-            key in FONT_PRESETS
-            and resolve_font(FONT_PRESETS[key]).family().casefold() == family.casefold()
-        )
-
-    def _sync_font_preset(self, preferred_key: str | None = None) -> None:
-        family = self.font_combo.currentFont().family()
-        if self._font_preset_matches(preferred_key, family):
-            key = preferred_key
-        elif self._font_preset_matches(self.font_preset_combo.currentData(), family):
-            key = self.font_preset_combo.currentData()
+    def _add(self, group: str, key: str, title: str, widget: QWidget) -> QWidget:
+        row = QWidget()
+        layout = QHBoxLayout(row)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(4)
+        button = QToolButton()
+        button.setObjectName("resetSettingButton")
+        button.setIconSize(QSize(18, 18))
+        button.setFixedSize(26, 26)
+        button.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        button.clicked.connect(lambda: self._reset_field(key))
+        layout.addWidget(widget, 1)
+        layout.addWidget(button)
+        label = None
+        if isinstance(widget, QCheckBox):
+            signal = widget.toggled
+            self.forms[group].addRow(row)
         else:
-            key = matching_font_preset(family)
-        index = self.font_preset_combo.findData(key)
-        with QSignalBlocker(self.font_preset_combo):
-            self.font_preset_combo.setCurrentIndex(max(0, index))
+            label = QLabel(title)
+            label.setWordWrap(True)
+            label.setBuddy(widget.spin_box if isinstance(widget, SliderField) else widget)
+            self.forms[group].addRow(label, row)
+            if isinstance(widget, QFontComboBox):
+                signal = widget.currentFontChanged
+            elif isinstance(widget, QComboBox):
+                signal = widget.currentIndexChanged
+            elif isinstance(widget, QLineEdit):
+                signal = widget.textChanged
+            else:
+                signal = widget.valueChanged
+        self._fields[key] = widget, button, label, title
+        signal.connect(lambda *args: self._field_changed(key))
+        return widget
+
+    def apply_theme(self) -> None:
+        icon = reset_icon()
+        for _, button, _, _ in self._fields.values():
+            button.setIcon(icon)
+
+    def _value(self, key: str):
+        widget = self._fields[key][0]
+        if isinstance(widget, QFontComboBox):
+            return widget.currentFont().family()
+        if isinstance(widget, QComboBox):
+            return widget.currentData()
+        if isinstance(widget, QCheckBox):
+            return widget.isChecked()
+        if isinstance(widget, QLineEdit):
+            return widget.text()
+        if key == "columns":
+            return int(widget.value())
+        return widget.value()
+
+    def _set_value(self, key: str, value) -> None:
+        widget = self._fields[key][0]
+        if isinstance(widget, QFontComboBox):
+            widget.setCurrentFont(QFont(value))
+        elif isinstance(widget, QComboBox):
+            index = widget.findData(value)
+            if index >= 0:
+                widget.setCurrentIndex(index)
+        elif isinstance(widget, QCheckBox):
+            widget.setChecked(value)
+        elif isinstance(widget, QLineEdit):
+            widget.setText(value)
+        elif isinstance(widget, SliderField):
+            widget.set_value(value)
+        else:
+            widget.setValue(value)
+
+    def _field_changed(self, key: str) -> None:
+        if self._loading_controls:
+            return
+        self._loading_controls = True
+        try:
+            if key == "charset_preset":
+                preset = self._value(key)
+                if preset in CHARSET_PRESETS:
+                    self._set_value("charset", CHARSET_PRESETS[preset][1])
+            elif key == "charset":
+                self._set_value("charset_preset", charset_preset_key(self.charset_edit.text()))
+            elif key == "font_preset":
+                preset = self._value(key)
+                if preset in FONT_PRESETS:
+                    self._set_value("font_family", resolve_font(FONT_PRESETS[preset]).family())
+            elif key == "font_family":
+                family = self._value(key)
+                current = self._value("font_preset")
+                if (
+                    current is None
+                    or resolve_font(FONT_PRESETS[current]).family().casefold() != family.casefold()
+                ):
+                    self._set_value("font_preset", matching_font_preset(family))
+            elif key.startswith("dither_"):
+                self._set_value("algorithm", Algorithm.DITHERED.value)
+            elif key.startswith("edge_"):
+                self._set_value("algorithm", Algorithm.STRUCTURAL.value)
+        finally:
+            self._loading_controls = False
+        self._controls_updated(render=key != "grid_visible")
+
+    def _controls_updated(self, *, render: bool = True) -> None:
+        previous_font = self._ascii_font
+        self._ascii_font = QFont(self.font_combo.currentFont())
+        self._ascii_font.setPointSize(self.font_size.value())
+        self.font_notice_label.setVisible(not QFontInfo(self._ascii_font).fixedPitch())
+        self._update_font_tooltip()
+        self.cutoff_field.setEnabled(self.autocontrast_checkbox.isChecked())
+        self._update_reset_buttons()
+        self._update_preset_label()
+        if previous_font != self._ascii_font:
+            self.asciiFontChanged.emit()
+        if render:
+            self.settingsChanged.emit()
+
+    def _update_reset_buttons(self) -> None:
+        base = self._base_values()
+        for key, (widget, button, label, title) in self._fields.items():
+            value = base[key]
+            name = self._field_title(key, title)
+            reset = tr("Сбросить: {setting}", setting=name)
+            button.setAccessibleName(reset)
+            display = self._reset_value_text(widget, value)
+            button.setToolTip(f"{reset} — {display}" if display else reset)
+            button.setEnabled(self._value(key) != value)
+            if label is not None:
+                label.setText(tr(title))
+            elif isinstance(widget, QCheckBox):
+                widget.setText(tr(title))
+
+    def _field_title(self, key: str, title: str) -> str:
+        if key == "edge_strength":
+            return tr("Интенсивность контуров")
+        if key == "dither_strength":
+            return tr("Интенсивность дизеринга")
+        return tr(title)
+
+    def _update_font_tooltip(self) -> None:
+        key = self._value("font_preset")
         if key in FONT_PRESETS:
-            preset = FONT_PRESETS[key]
             self.font_preset_combo.setToolTip(
-                f"{tr(preset.description)}\n{tr('Используется')}: {family}"
+                f"{tr(FONT_PRESETS[key].description)}\n{tr('Используется')}: {self._value('font_family')}"
             )
         else:
             self.font_preset_combo.setToolTip(
                 tr("Выбрано отдельное установленное семейство шрифта")
             )
 
-    def _font_preset_selected(self) -> None:
-        if self._loading_controls:
-            return
-        key = self.font_preset_combo.currentData()
-        if key not in FONT_PRESETS:
-            return
-        with QSignalBlocker(self.font_combo):
-            self.font_combo.setCurrentFont(resolve_font(FONT_PRESETS[key]))
-        self._sync_font_preset(key)
-        self._on_font_changed()
+    @staticmethod
+    def _reset_value_text(widget: QWidget, value) -> str:
+        if isinstance(widget, QComboBox) and not isinstance(widget, QFontComboBox):
+            index = widget.findData(value)
+            return widget.itemText(index) if index >= 0 else ""
+        if isinstance(value, bool):
+            return tr("Вкл") if value else tr("Выкл")
+        if isinstance(value, str) and len(value) > 40:
+            return f"{value[:38]}…"
+        return str(value) if value is not None else ""
 
-    def _on_font_changed(self, *_args: object) -> None:
-        self._sync_font_preset()
-        self._update_ascii_font()
+    def _base_values(self) -> dict:
+        base = self._base.to_dict()
+        return {**base, **base["render"]}
 
-    def _update_ascii_font(self) -> None:
-        self._ascii_font = QFont(self.font_combo.currentFont())
-        self._ascii_font.setPointSize(self.font_size.value())
-        self.font_notice_label.setVisible(not QFontInfo(self._ascii_font).fixedPitch())
-        self.asciiFontChanged.emit()
+    def _reset_field(self, key: str) -> None:
+        base = self._base_values()
+        self._loading_controls = True
+        try:
+            self._set_value(key, base[key])
+            if key in {"charset", "charset_preset"}:
+                self._set_value("charset", base["charset"])
+                self._set_value("charset_preset", base["charset_preset"])
+            elif key in {"font_family", "font_preset"}:
+                self._set_value("font_family", base["font_family"])
+                self._set_value("font_preset", base["font_preset"])
+        finally:
+            self._loading_controls = False
+        self._controls_updated(render=key != "grid_visible")
 
-    def _on_parameter_changed(self, *_args: object) -> None:
-        if self._loading_controls:
-            return
-        self._mark_custom_preset()
-        self._update_dynamic_enabled()
-        self.settingsChanged.emit()
+    @property
+    def preset_key(self) -> str | None:
+        return self._base_key
 
-    def _detail_parameter_changed(self, algorithm: Algorithm) -> None:
-        if self._loading_controls:
-            return
-        with QSignalBlocker(self.algorithm_combo):
-            self._select_data(self.algorithm_combo, algorithm.value)
-        self._on_parameter_changed()
-
-    def _dither_parameter_changed(self, *_args: object) -> None:
-        self._detail_parameter_changed(Algorithm.DITHERED)
-
-    def _edge_parameter_changed(self, *_args: object) -> None:
-        self._detail_parameter_changed(Algorithm.STRUCTURAL)
-
-    def _sync_charset_preset(self) -> None:
-        key = charset_preset_key(self.charset_edit.text())
-        index = self.charset_preset_combo.findData(key)
-        with QSignalBlocker(self.charset_preset_combo):
-            self.charset_preset_combo.setCurrentIndex(max(0, index))
-
-    def _on_charset_changed(self) -> None:
-        self._sync_charset_preset()
-        self._on_parameter_changed()
-
-    def _charset_preset_selected(self) -> None:
-        if self._loading_controls:
-            return
-        key = self.charset_preset_combo.currentData()
-        if key in CHARSET_PRESETS:
-            self.charset_edit.setText(CHARSET_PRESETS[key][1])
-
-    def _mark_custom_preset(self) -> None:
-        with QSignalBlocker(self.preset_combo):
-            self.preset_combo.setCurrentIndex(0)
-
-    def _update_dynamic_enabled(self) -> None:
-        self.cutoff_field.setEnabled(self.autocontrast_checkbox.isChecked())
+    def _preset_snapshot(self, key: str | None) -> EditorSettings:
+        if key in RENDER_PRESETS:
+            render = RENDER_PRESETS[key][1]
+            return replace(
+                self._defaults, render=render, charset_preset=charset_preset_key(render.charset)
+            )
+        if key in self._presets.entries:
+            return self._presets.entries[key][1]
+        return self._defaults
 
     def _preset_selected(self) -> None:
         if self._loading_controls:
             return
         key = self.preset_combo.currentData()
-        if key in RENDER_PRESETS:
-            self.apply_settings(RENDER_PRESETS[key][1], key)
+        if key is None:
+            self._base_key = None
+            self._base = self._defaults
+            self._update_reset_buttons()
+            self._update_preset_label()
+        else:
+            self.apply_editor_settings(self._preset_snapshot(key), key)
 
-    @staticmethod
-    def _select_data(combo: QComboBox, value: object) -> None:
-        index = combo.findData(value)
-        if index >= 0:
-            combo.setCurrentIndex(index)
+    def _refresh_preset_choices(self) -> None:
+        with QSignalBlocker(self.preset_combo):
+            self.preset_combo.clear()
+            self.preset_combo.addItem(tr("Пользовательский"), None)
+            for key, (title, _) in RENDER_PRESETS.items():
+                self.preset_combo.addItem(tr(title), key)
+            for key, (name, _) in sorted(self._presets.entries.items()):
+                self.preset_combo.addItem(name, key)
+            self._update_preset_label()
 
-    def _form_label(self, form: str, field: QWidget, text: str) -> None:
-        label = self.forms[form].labelForField(field)
-        if label is not None:
-            label.setText(tr(text))
+    def _update_preset_label(self) -> None:
+        with QSignalBlocker(self.preset_combo):
+            for index in range(1, self.preset_combo.count()):
+                key = self.preset_combo.itemData(index)
+                name = (
+                    tr(RENDER_PRESETS[key][0])
+                    if key in RENDER_PRESETS
+                    else self._presets.entries[key][0]
+                )
+                if key == self._base_key and self.editor_settings() != self._base:
+                    name += " *"
+                self.preset_combo.setItemText(index, name)
+            self.preset_combo.setCurrentIndex(max(0, self.preset_combo.findData(self._base_key)))
+        self.delete_preset_button.setEnabled(self._base_key in self._presets.entries)
+
+    def _save_preset(self) -> None:
+        current = self._presets.entries.get(self._base_key)
+        name, accepted = QInputDialog.getText(
+            self, tr("Сохранить пресет"), tr("Имя пресета"), text=current[0] if current else ""
+        )
+        if not accepted:
+            return
+        try:
+            name = self._presets.normalize_name(name)
+            existing = self._presets.entries.get(self._presets.key(name))
+            if existing and not self._confirm(
+                tr("Заменить пресет"), tr("Заменить пресет «{name}»?", name=existing[0])
+            ):
+                return
+            settings = self.editor_settings()
+            self._base_key = self._presets.save(name, settings, overwrite=existing is not None)
+        except (OSError, ValueError) as error:
+            QMessageBox.warning(self, tr("Пресеты"), str(error))
+            return
+        self._base = settings
+        self._refresh_preset_choices()
+        self._update_reset_buttons()
+
+    def _delete_preset(self) -> None:
+        key = self._base_key
+        current = self._presets.entries.get(key)
+        if current is None or not self._confirm(
+            tr("Удалить пресет"), tr("Удалить пресет «{name}»?", name=current[0])
+        ):
+            return
+        try:
+            self._presets.delete(key)
+        except OSError as error:
+            QMessageBox.warning(self, tr("Пресеты"), str(error))
+            return
+        self._base_key = None
+        self._base = self._defaults
+        self._refresh_preset_choices()
+        self._update_reset_buttons()
+
+    def _confirm(self, title: str, message: str) -> bool:
+        buttons = QMessageBox.StandardButton
+        return (
+            QMessageBox.question(self, title, message, buttons.Yes | buttons.No, buttons.No)
+            == buttons.Yes
+        )
 
     def retranslate(self) -> None:
-        self.groups["mode"].setTitle(tr("Режим"))
-        self.groups["format"].setTitle(tr("Символы и шрифт"))
-        self.groups["tone"].setTitle(tr("Тон и детализация"))
-        self.dither_group.setTitle(tr("Дизеринг"))
-        self.edge_group.setTitle(tr("Контуры"))
-        self.reset_button.setText(tr("Сбросить к универсальному режиму"))
-
-        self.preset_combo.setItemText(0, tr("Пользовательский"))
-        for index, (title, _) in enumerate(RENDER_PRESETS.values(), start=1):
-            self.preset_combo.setItemText(index, tr(title))
-        for index, text in enumerate(("Классический", "Дизеринг", "Контуры")):
-            self.algorithm_combo.setItemText(index, tr(text))
-        for index, text in enumerate(
-            ("Area — усреднение", "Lanczos — гладкий", "Nearest — пиксели")
-        ):
-            self.resampling_combo.setItemText(index, tr(text))
-        self.font_preset_combo.setItemText(0, tr("Пользовательский"))
-        for index, preset in enumerate(FONT_PRESETS.values(), start=1):
-            self.font_preset_combo.setItemText(index, tr(preset.title))
-        self.charset_preset_combo.setItemText(0, tr("Пользовательский"))
-        for index, (title, _) in enumerate(CHARSET_PRESETS.values(), start=1):
-            self.charset_preset_combo.setItemText(index, tr(title))
-        self.posterize_combo.setItemText(0, tr("Выкл"))
-
-        self._form_label("mode", self.preset_combo, "Предустановка")
-        self._form_label("mode", self.algorithm_combo, "Алгоритм")
-        self._form_label("mode", self.resampling_combo, "Семплинг")
-        self._form_label("format", self.columns_field, "Ширина")
-        self._form_label("format", self.font_preset_combo, "Пресет шрифта")
-        self._form_label("format", self.font_combo, "Шрифт")
-        self._form_label("format", self.font_size, "Размер")
-        self._form_label("format", self.charset_preset_combo, "Набор")
-        self._form_label("format", self.charset_edit, "Символы")
-        self._form_label("tone", self.brightness_field, "Яркость")
-        self._form_label("tone", self.contrast_field, "Контраст")
-        self._form_label("tone", self.gamma_field, "Гамма")
-        self._form_label("tone", self.smoothing_field, "Сглаживание")
-        self._form_label("tone", self.local_contrast_field, "Лок. контраст")
-        self._form_label("tone", self.sharpness_field, "Детализация")
-        self._form_label("tone", self.posterize_combo, "Постеризация")
-        self._form_label("tone", self.cutoff_field, "Отсечение")
-        self._form_label("dither", self.dither_method_combo, "Метод")
-        self._form_label("dither", self.dither_strength_field, "Сила")
-        self._form_label("edge", self.edge_strength_field, "Сила")
-        self._form_label("edge", self.edge_threshold_field, "Порог")
-
-        self.grid_checkbox.setText(tr("Показывать сетку на оригинале"))
-        self.autocontrast_checkbox.setText(tr("Автоконтраст"))
-        self.invert_checkbox.setText(tr("Инвертировать яркость"))
+        titles = {
+            "mode": tr("Режим"),
+            "format": tr("Символы и шрифт"),
+            "tone": tr("Тон и детализация"),
+            "dither": tr("Дизеринг"),
+            "edge": tr("Контуры"),
+        }
+        for key, group in self.groups.items():
+            group.setTitle(titles[key])
+        self.reset_button.setText(tr("Сбросить параметры рендера"))
+        self.preset_combo.setAccessibleName(tr("Пресет"))
+        self.save_preset_button.setText(tr("Сохранить как…"))
+        self.delete_preset_button.setText(tr("Удалить…"))
+        self._refresh_preset_choices()
+        for widget, _, _, _ in self._fields.values():
+            if isinstance(widget, QComboBox) and not isinstance(widget, QFontComboBox):
+                with QSignalBlocker(widget):
+                    for index in range(widget.count()):
+                        widget.setItemText(
+                            index, tr(widget.itemData(index, Qt.ItemDataRole.UserRole + 1))
+                        )
+        for key, (widget, _, _, title) in self._fields.items():
+            name = self._field_title(key, title)
+            widget.setAccessibleName(name)
+            if isinstance(widget, SliderField):
+                widget.slider.setAccessibleName(name)
+                widget.spin_box.setAccessibleName(name)
         self.font_notice_label.setText(
             tr("Пропорциональный шрифт: колонки могут быть неровными, сетка приблизительна.")
         )
-        self.font_notice_label.setAccessibleName(tr("Предупреждение о шрифте"))
-        self.font_preset_combo.setAccessibleName(tr("Пресет шрифта"))
         self.font_combo.setToolTip(tr("Можно выбрать любой установленный шрифт"))
-        self.font_combo.setAccessibleName(tr("Семейство шрифта"))
+        self._update_font_tooltip()
         self.charset_preset_combo.setToolTip(
             tr("Готовый набор символов, упорядоченный от тёмного к светлому")
         )
-        self.charset_preset_combo.setAccessibleName(tr("Набор символов"))
         self.charset_edit.setToolTip(tr("Символы от тёмного к светлому"))
-        self.charset_edit.setAccessibleName(tr("Строка символов"))
         self.smoothing_field.setToolTip(
             tr("Билатеральный фильтр: подавляет шум и мелкую текстуру, сохраняя края")
         )
@@ -400,74 +535,89 @@ class SettingsPanel(QWidget):
         self.posterize_combo.setToolTip(
             tr("Число уровней яркости: меньше уровней — проще формы и ровнее заливки")
         )
-        self.posterize_combo.setAccessibleName(tr("Постеризация"))
         self.dither_group.setToolTip(
             tr("Изменение параметра автоматически выбирает алгоритм «Дизеринг»")
         )
         self.edge_group.setToolTip(
             tr("Изменение параметра автоматически выбирает алгоритм «Контуры»")
         )
-        self._sync_font_preset()
+        self._update_reset_buttons()
+
+    def _apply_render(self, settings: RenderSettings) -> None:
+        for key, value in settings.to_dict().items():
+            self._set_value(key, value)
 
     def apply_settings(self, settings: RenderSettings, preset_key: str | None) -> None:
+        self.apply_editor_settings(
+            replace(
+                self.editor_settings(),
+                render=settings,
+                charset_preset=charset_preset_key(settings.charset),
+            ),
+            preset_key,
+        )
+
+    def apply_editor_settings(
+        self, settings: EditorSettings, preset_key: str | None, *, restore: bool = False
+    ) -> None:
         self._loading_controls = True
         try:
-            index = self.preset_combo.findData(preset_key)
-            self.preset_combo.setCurrentIndex(max(0, index))
-            self._select_data(self.algorithm_combo, settings.algorithm.value)
-            self._select_data(self.resampling_combo, settings.resampling.value)
-            self._select_data(self.dither_method_combo, settings.dither_method.value)
-            self._select_data(self.posterize_combo, settings.posterize_levels)
-            self.columns_field.set_value(settings.columns)
-            self.charset_edit.setText(settings.charset)
-            self.brightness_field.set_value(settings.brightness)
-            self.contrast_field.set_value(settings.contrast)
-            self.gamma_field.set_value(settings.gamma)
-            self.smoothing_field.set_value(settings.smoothing)
-            self.local_contrast_field.set_value(settings.local_contrast)
-            self.sharpness_field.set_value(settings.sharpness)
-            self.autocontrast_checkbox.setChecked(settings.autocontrast)
-            self.cutoff_field.set_value(settings.cutoff)
-            self.invert_checkbox.setChecked(settings.invert)
-            self.dither_strength_field.set_value(settings.dither_strength)
-            self.edge_strength_field.set_value(settings.edge_strength)
-            self.edge_threshold_field.set_value(settings.edge_threshold)
+            self._apply_render(settings.render)
+            self._set_value("charset_preset", settings.charset_preset)
+            self._apply_font(settings.font_family, settings.font_preset, settings.font_size)
+            self._set_value("grid_visible", settings.grid_visible)
         finally:
             self._loading_controls = False
-        self._update_dynamic_enabled()
-        self.settingsChanged.emit()
+        self._base_key = (
+            preset_key
+            if preset_key in RENDER_PRESETS or preset_key in self._presets.entries
+            else None
+        )
+        if self._base_key is None:
+            self._base = self._defaults
+        elif restore:
+            self._base = self._preset_snapshot(self._base_key)
+        else:
+            self._base = self.editor_settings()
+        self._controls_updated()
 
     def reset_settings(self) -> None:
-        self.apply_settings(RENDER_PRESETS["universal"][1], "universal")
+        self._loading_controls = True
+        try:
+            self._apply_render(self._defaults.render)
+            self._set_value("charset_preset", self._defaults.charset_preset)
+        finally:
+            self._loading_controls = False
+        self._controls_updated()
 
-    def apply_font_preferences(self, family: str, preset_key: str | None, size: int) -> None:
-        with QSignalBlocker(self.font_combo), QSignalBlocker(self.font_size):
-            if family:
-                self.font_combo.setCurrentFont(QFont(family))
-            self.font_size.setValue(size)
-        self._sync_font_preset(preset_key)
-        self._update_ascii_font()
+    def _apply_font(self, family: str, preset_key: str | None, size: int) -> None:
+        key = normalize_font_preset(preset_key)
+        if not family or (
+            key in FONT_PRESETS
+            and family.casefold() not in {name.casefold() for name in QFontDatabase.families()}
+        ):
+            key = key if key in FONT_PRESETS else DEFAULT_FONT_PRESET
+            family = resolve_font(FONT_PRESETS[key]).family()
+        self._set_value("font_family", family)
+        self.font_combo.lineEdit().setCursorPosition(0)
+        self._set_value("font_preset", key if key in FONT_PRESETS else None)
+        self._set_value("font_size", size if FONT_SIZE.contains(size) else FONT_SIZE.default)
 
     def settings(self) -> RenderSettings:
-        return RenderSettings(
-            columns=int(self.columns_field.value()),
-            algorithm=Algorithm(self.algorithm_combo.currentData()),
-            resampling=Resampling(self.resampling_combo.currentData()),
-            dither_method=DitherMethod(self.dither_method_combo.currentData()),
-            charset=self.charset_edit.text(),
-            brightness=self.brightness_field.value(),
-            contrast=self.contrast_field.value(),
-            gamma=self.gamma_field.value(),
-            smoothing=self.smoothing_field.value(),
-            local_contrast=self.local_contrast_field.value(),
-            sharpness=self.sharpness_field.value(),
-            posterize_levels=int(self.posterize_combo.currentData()),
-            autocontrast=self.autocontrast_checkbox.isChecked(),
-            cutoff=self.cutoff_field.value(),
-            invert=self.invert_checkbox.isChecked(),
-            dither_strength=self.dither_strength_field.value(),
-            edge_strength=self.edge_strength_field.value(),
-            edge_threshold=self.edge_threshold_field.value(),
+        values = {key: self._value(key) for key in RenderSettings.__dataclass_fields__}
+        values["algorithm"] = Algorithm(values["algorithm"])
+        values["resampling"] = Resampling(values["resampling"])
+        values["dither_method"] = DitherMethod(values["dither_method"])
+        return RenderSettings(**values)
+
+    def editor_settings(self) -> EditorSettings:
+        return EditorSettings(
+            self.settings(),
+            self._value("charset_preset"),
+            self._value("font_family"),
+            self._value("font_preset"),
+            self.font_size.value(),
+            self.grid_checkbox.isChecked(),
         )
 
     def ascii_font(self) -> QFont:
@@ -479,7 +629,7 @@ class SettingsPanel(QWidget):
 
     @property
     def font_preset_key(self) -> str | None:
-        return self.font_preset_combo.currentData()
+        return self._value("font_preset")
 
     @property
     def font_size_value(self) -> int:

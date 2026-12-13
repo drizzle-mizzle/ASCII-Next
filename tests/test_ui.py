@@ -129,7 +129,8 @@ def test_detail_controls_stay_enabled_and_select_their_algorithm(app, tmp_path) 
         )
         assert window.settings_panel.algorithm_combo.currentData() == "dithered"
         assert window._current_settings().dither_method.value == "ordered"
-        assert window.settings_panel.preset_combo.currentData() is None
+        assert window.settings_panel.preset_combo.currentData() == "universal"
+        assert window.settings_panel.preset_combo.currentText().endswith(" *")
     finally:
         window.close()
         app.processEvents()
@@ -189,7 +190,7 @@ def test_failed_new_render_rejects_the_previous_result(app, tmp_path, monkeypatc
         monkeypatch.setattr(
             workers,
             "render_processed_preview",
-            lambda image, settings, cancelled: Image.new("L", (1, 1), 128),
+            lambda image, settings, **kwargs: Image.new("L", (1, 1), 128),
         )
         window._render_controller.request(old_image, old_settings, old_aspect)
         assert window.load_path(extreme_path)

@@ -75,6 +75,15 @@ def test_video_controls_edit_centiseconds(app) -> None:
     assert restarts[-1] == (PlaybackSettings(10, 0.5, 6.0, 6.01), False)
 
 
+def test_long_video_controls_show_and_accept_timecode(app) -> None:
+    controls = VideoControls()
+    controls.configure(7200.25, 30)
+    assert controls.end_spin.text().replace(",", ".") == "02:00:00.25"
+    controls.start_spin.lineEdit().setText("01:00:01.25")
+    controls.start_spin.interpretText()
+    assert controls.settings().start == 3601.25
+
+
 def test_video_header_is_connected_in_main_window(app, tmp_path) -> None:
     configure_test_settings(tmp_path)
     path = tmp_path / "header.mp4"

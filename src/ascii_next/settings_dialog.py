@@ -12,10 +12,11 @@ from PySide6.QtWidgets import (
 )
 
 from .i18n import tr
+from .themes import THEME_NAMES, theme_name
 
 
 class AppSettingsDialog(QDialog):
-    def __init__(self, parent, language: str, remember_settings: bool) -> None:
+    def __init__(self, parent, language: str, remember_settings: bool, theme: str) -> None:
         super().__init__(parent)
         self.setWindowTitle(tr("Настройки"))
         self.setModal(True)
@@ -29,6 +30,14 @@ class AppSettingsDialog(QDialog):
         self.language_combo.addItem("English", "en")
         self.language_combo.setCurrentIndex(max(0, self.language_combo.findData(language)))
         form.addRow(tr("Язык"), self.language_combo)
+
+        self.theme_combo = QComboBox()
+        for key in THEME_NAMES:
+            self.theme_combo.addItem(theme_name(key, language), key)
+        self.theme_combo.setCurrentIndex(max(0, self.theme_combo.findData(theme)))
+        self.theme_combo.setAccessibleName(tr("Тема"))
+        form.addRow(tr("Тема"), self.theme_combo)
+        self.language_combo.currentIndexChanged.connect(self._translate_theme_names)
 
         self.remember_checkbox = QCheckBox(tr("Запоминать настройки"))
         self.remember_checkbox.setChecked(remember_settings)
@@ -61,3 +70,12 @@ class AppSettingsDialog(QDialog):
     @property
     def remember_settings(self) -> bool:
         return self.remember_checkbox.isChecked()
+
+    @property
+    def selected_theme(self) -> str:
+        return self.theme_combo.currentData()
+
+    def _translate_theme_names(self) -> None:
+        for index in range(self.theme_combo.count()):
+            key = self.theme_combo.itemData(index)
+            self.theme_combo.setItemText(index, theme_name(key, self.selected_language))

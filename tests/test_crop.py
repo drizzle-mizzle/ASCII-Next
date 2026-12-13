@@ -109,6 +109,21 @@ def test_crop_overlay_shading_resize_and_move(app) -> None:
     view.close()
 
 
+def test_identical_grid_preserves_the_processed_preview(app) -> None:
+    image = QImage(30, 20, QImage.Format.Format_RGB32)
+    image.fill(QColor("gray"))
+    view = ImageView()
+    view.set_image(image)
+    view.set_grid(12, 4)
+    view.set_processed_image(image)
+    before = view._processed_item.pixmap().cacheKey()
+    view.set_grid(12, 4)
+    assert view._processed_item.pixmap().cacheKey() == before
+    view.set_grid(13, 4)
+    assert view._processed_item.pixmap().isNull()
+    view.close()
+
+
 def test_crop_drives_render_and_resets_on_new_image(app, tmp_path) -> None:
     configure_test_settings(tmp_path)
     apply_dark_theme(app)

@@ -13,21 +13,29 @@ from PySide6.QtWidgets import (
     QSizePolicy,
 )
 
+from .controls import MAX_ZOOM_PERCENT, MIN_ZOOM_PERCENT
+from .themes import Theme, current_theme
+
 
 class GridOverlay(QGraphicsItem):
     def __init__(self) -> None:
         super().__init__()
+        self.theme = current_theme()
         self._rect = QRectF()
         self._columns = 0
         self._rows = 0
         self.setZValue(10)
 
-    def set_geometry(self, rect: QRectF, columns: int, rows: int) -> None:
-        self.prepareGeometryChange()
+    def set_geometry(self, rect: QRectF, columns: int, rows: int) -> bool:
+        if (rect, columns, rows) == (self._rect, self._columns, self._rows):
+            return False
+        if rect != self._rect:
+            self.prepareGeometryChange()
         self._rect = QRectF(rect)
         self._columns = columns
         self._rows = rows
         self.update()
+        return True
 
     def boundingRect(self) -> QRectF:
         return self._rect
@@ -36,7 +44,7 @@ class GridOverlay(QGraphicsItem):
         if self._columns < 1 or self._rows < 1 or self._rect.isEmpty():
             return
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, False)
-        pen = QPen(QColor(0, 0, 0, 175))
+        pen = QPen(QColor(self.theme.grid))
         pen.setCosmetic(True)
         pen.setWidth(1)
         painter.setPen(pen)
@@ -92,7 +100,7 @@ class ImageView(QGraphicsView):
         self._crop_press_rect = QRectF()
         self._crop_before_drag = QRectF()
 
-        self.setBackgroundBrush(QColor("#0c0e12"))
+        self.apply_theme(current_theme())
         self.setFrameShape(QGraphicsView.Shape.NoFrame)
         self.setRenderHints(
             QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform
@@ -104,11 +112,19 @@ class ImageView(QGraphicsView):
         self.setMinimumHeight(220)
         self.viewport().setMouseTracking(True)
 
+    def apply_theme(self, theme: Theme) -> None:
+        self._theme = theme
+        self.setBackgroundBrush(QColor(theme.preview))
+        self._grid.theme = theme
+        self._grid.update()
+        self.viewport().update()
+
     @property
     def crop_enabled(self) -> bool:
         return self._crop_enabled
 
     def set_image(self, image: QImage) -> None:
+        self.set_processed_image(None)
         pixmap = QPixmap.fromImage(image)
         self._pixmap_item.setPixmap(pixmap)
         rect = QRectF(pixmap.rect())
@@ -149,7 +165,7 @@ class ImageView(QGraphicsView):
             self._crop_rect = QRectF(left, top, width, height)
         self._crop_drag = None
         self._refresh_grid()
-        if self._auto_fit:
+        if self._auto_fit and old_rect != new_rect:
             self.fit_image()
         self.viewport().update()
 
@@ -183,10 +199,9 @@ class ImageView(QGraphicsView):
         self._refresh_grid()
 
     def _refresh_grid(self) -> None:
-        # A new source region or sampling grid invalidates the processed pixels.
-        self.set_processed_image(None)
         rect = self._crop_rect if self._crop_enabled else self._scene.sceneRect()
-        self._grid.set_geometry(rect, self._grid_columns, self._grid_rows)
+        if self._grid.set_geometry(rect, self._grid_columns, self._grid_rows):
+            self.set_processed_image(None)
 
     def set_grid_visible(self, visible: bool) -> None:
         self._grid.setVisible(visible)
@@ -247,9 +262,11 @@ class ImageView(QGraphicsView):
             return
         self.resetTransform()
         self.fitInView(self._scene.sceneRect(), Qt.AspectRatioMode.KeepAspectRatio)
-        if self.transform().m11() > 20.0:
+        fit = self.transform().m11()
+        limited = min(MAX_ZOOM_PERCENT / 100, max(MIN_ZOOM_PERCENT / 100, fit))
+        if limited != fit:
             self.resetTransform()
-            self.scale(20.0, 20.0)
+            self.scale(limited, limited)
             self.centerOn(self._scene.sceneRect().center())
         self._auto_fit = True
         self._notify_zoom()
@@ -264,7 +281,7 @@ class ImageView(QGraphicsView):
     def set_zoom_percent(self, percent: int) -> None:
         if not self._has_image:
             return
-        target = min(max(percent, 1), 2000) / 100.0
+        target = min(max(percent, MIN_ZOOM_PERCENT), MAX_ZOOM_PERCENT) / 100.0
         center = self.mapToScene(self.viewport().rect().center())
         self.resetTransform()
         self.scale(target, target)
@@ -395,17 +412,17 @@ class ImageView(QGraphicsView):
                 QRegion(crop_rect.toAlignedRect())
             )
             painter.setClipRegion(outside)
-            painter.fillRect(image_rect, QColor(0, 0, 0, 115))
+            painter.fillRect(image_rect, QColor(self._theme.shade))
             painter.setClipping(False)
 
-            painter.setPen(QPen(QColor(0, 0, 0, 210), 3))
+            painter.setPen(QPen(QColor(self._theme.crop_stroke), 3))
             painter.drawRect(crop_rect)
-            painter.setPen(QPen(QColor("#f4f6fa"), 1))
+            painter.setPen(QPen(QColor(self._theme.crop_handle), 1))
             painter.drawRect(crop_rect)
             for center in self._handle_centers(crop_rect).values():
                 handle = QRectF(center.x() - 4, center.y() - 4, 8, 8)
-                painter.fillRect(handle, QColor("#f4f6fa"))
-                painter.setPen(QPen(QColor("#252a34"), 1))
+                painter.fillRect(handle, QColor(self._theme.crop_handle))
+                painter.setPen(QPen(QColor(self._theme.crop_stroke), 1))
                 painter.drawRect(handle)
         finally:
             painter.end()
@@ -470,7 +487,9 @@ class ImageView(QGraphicsView):
         factor = 1.15 if event.angleDelta().y() > 0 else 1.0 / 1.15
         current_scale = self.transform().m11()
         next_scale = current_scale * factor
-        if 0.05 <= next_scale <= 20.0:
+        limited = min(MAX_ZOOM_PERCENT / 100, max(MIN_ZOOM_PERCENT / 100, next_scale))
+        if limited != self.transform().m11():
+            factor = limited / self.transform().m11()
             self.scale(factor, factor)
             self._auto_fit = False
             self._notify_zoom()

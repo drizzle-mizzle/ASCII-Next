@@ -15,7 +15,7 @@ class FontPreset:
 
 FONT_PRESETS: dict[str, FontPreset] = {
     "monospace": FontPreset(
-        "Моноширинный — для ASCII",
+        "Моноширинный",
         (
             "Cascadia Mono",
             "JetBrains Mono",
@@ -26,11 +26,6 @@ FONT_PRESETS: dict[str, FontPreset] = {
             "monospace",
         ),
         "Ровные колонки символов; рекомендуется для ASCII-арта.",
-    ),
-    "steam_reviews": FontPreset(
-        "Steam — отзывы",
-        ("Arial", "Helvetica", "sans-serif"),
-        "Стек основного текста магазина Steam: Arial → Helvetica → sans-serif.",
     ),
     "arial": FontPreset(
         "Arial / Helvetica",
@@ -85,6 +80,10 @@ FONT_PRESETS: dict[str, FontPreset] = {
 }
 
 _GENERIC_FAMILIES = {"sans-serif", "serif", "monospace"}
+
+
+def normalize_font_preset(key: object) -> object:
+    return "arial" if key == "steam_reviews" else key
 
 
 def resolve_installed_family(preset: FontPreset, installed_families: Iterable[str]) -> str | None:

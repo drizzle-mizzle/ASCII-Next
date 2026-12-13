@@ -25,7 +25,7 @@ def test_squeeze_popup_sliders_crop_and_reset(app, tmp_path) -> None:
         wait_for_result(app, window)
         assert window._render_source().size == (100, 40)
         assert window.image_view._scene.sceneRect() == QRectF(0, 0, 100, 40)
-        assert window.original_size_label.text() == "200 × 100 px · ужимка 100 × 40 px"
+        assert window.original_size_label.text() == "200 × 100 px · масштаб 100 × 40 px"
         assert window._result.art.columns == 120
 
         window.crop_button.click()

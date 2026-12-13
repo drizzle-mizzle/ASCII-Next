@@ -1,10 +1,45 @@
 from __future__ import annotations
 
+import re
+
 from PySide6.QtCore import Signal
+from PySide6.QtGui import QValidator
 from PySide6.QtWidgets import QDoubleSpinBox, QHBoxLayout, QLabel, QSpinBox, QWidget
 
 from .i18n import tr
 from .image_io import MAX_ANIMATION_FPS, PlaybackSettings
+
+
+class TrimTime(QDoubleSpinBox):
+    timecode = False
+
+    def textFromValue(self, value: float) -> str:
+        if not self.timecode:
+            return super().textFromValue(value)
+        seconds, fraction = divmod(round(value * 100), 100)
+        minutes, seconds = divmod(seconds, 60)
+        hours, minutes = divmod(minutes, 60)
+        return f"{hours:02}:{minutes:02}:{seconds:02}{self.locale().decimalPoint()}{fraction:02}"
+
+    def valueFromText(self, text: str) -> float:
+        if self.timecode and ":" in text:
+            text = text.strip().replace(",", ".")
+            return sum(
+                float(part) * 60**index for index, part in enumerate(reversed(text.split(":")))
+            )
+        return super().valueFromText(text)
+
+    def validate(self, text: str, position: int) -> tuple[QValidator.State, str, int]:
+        if not self.timecode or ":" not in text:
+            return super().validate(text, position)
+        state = QValidator.State.Invalid
+        if re.fullmatch(r"[0-9:.,]*", text) and text.count(":") <= 2:
+            state = QValidator.State.Intermediate
+            if re.fullmatch(r"\d+:[0-5]\d:[0-5]\d(?:[.,]\d{0,2})?", text):
+                value = self.valueFromText(text)
+                if self.minimum() <= value <= self.maximum():
+                    state = QValidator.State.Acceptable
+        return state, text, position
 
 
 class VideoControls(QWidget):
@@ -53,8 +88,8 @@ class VideoControls(QWidget):
         self.end_spin.valueChanged.connect(self._segment_changed)
         self.retranslate()
 
-    def _time_spin(self) -> QDoubleSpinBox:
-        spin = QDoubleSpinBox()
+    def _time_spin(self) -> TrimTime:
+        spin = TrimTime()
         spin.setDecimals(2)
         spin.setSingleStep(0.01)
         spin.setMinimumWidth(86)
@@ -68,14 +103,21 @@ class VideoControls(QWidget):
         self.speed_spin.setAccessibleName(tr("Скорость"))
         self.start_spin.setAccessibleName(tr("Начало"))
         self.end_spin.setAccessibleName(tr("Конец"))
-        suffix = tr(" с")
-        self.start_spin.setSuffix(suffix)
-        self.end_spin.setSuffix(suffix)
+        self._translate_trim()
+
+    def _translate_trim(self) -> None:
+        for spin in (self.start_spin, self.end_spin):
+            spin.setSuffix("" if spin.timecode else tr(" с"))
+            spin.setToolTip(
+                tr("Граница фрагмента с шагом 0,01 с. Выбор кадра зависит от частоты видео.")
+            )
 
     def configure(self, duration: float, source_fps: float) -> None:
         self._updating = True
         try:
             self._duration = duration
+            self.start_spin.timecode = self.end_spin.timecode = duration >= 3600
+            self._translate_trim()
             self.fps_spin.setValue(max(1, min(MAX_ANIMATION_FPS, round(source_fps))))
             self.speed_spin.setValue(1.0)
             self.start_spin.setRange(0.0, max(0.0, duration - 0.01))
@@ -86,11 +128,12 @@ class VideoControls(QWidget):
             self._updating = False
 
     def settings(self) -> PlaybackSettings:
+        end = self.end_spin.value()
         return PlaybackSettings(
             output_fps=self.fps_spin.value(),
             speed=self.speed_spin.value(),
             start=self.start_spin.value(),
-            end=self.end_spin.value(),
+            end=self._duration if end == self.end_spin.maximum() else end,
         )
 
     def _playback_changed(self) -> None:

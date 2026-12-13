@@ -62,7 +62,8 @@ def test_charset_preset_ui_and_custom_sync(app, tmp_path) -> None:
         assert window.settings_panel.charset_preset_combo.currentData() == "braille"
         assert window._current_settings().charset == BRAILLE
         assert set(window._result.art.text) <= set(BRAILLE + "\n")
-        assert window.settings_panel.preset_combo.currentData() is None
+        assert window.settings_panel.preset_combo.currentData() == "universal"
+        assert window.settings_panel.preset_combo.currentText().endswith(" *")
 
         window.settings_panel.charset_edit.setText(" .#")
         wait_for_result(app, window)

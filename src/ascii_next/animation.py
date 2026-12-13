@@ -1,10 +1,14 @@
 from __future__ import annotations
 
+import math
 import time
+from collections.abc import Callable
+from threading import Lock
 
-from PySide6.QtCore import QObject, QRunnable, QThreadPool, QTimer, Signal, Slot
+from PySide6.QtCore import QObject, QRunnable, Qt, QTimer, Signal, Slot
 
-from .image_io import AnimationSource, DecodedFrame
+from .background import background_pool
+from .image_io import MIN_FRAME_INTERVAL, AnimationSource, PlaybackControllable, PlaybackSettings
 
 
 class DecoderSignals(QObject):
@@ -17,40 +21,67 @@ class DecodeTask(QRunnable):
         self.source = source
         self.generation = generation
         self.signals = DecoderSignals()
+        self._lock = Lock()
+        self._finished = False
+        self._retired = False
+
+    def retire(self) -> None:
+        with self._lock:
+            self._retired = True
+            finished = self._finished
+        if finished:
+            self.source.close()
 
     @Slot()
     def run(self) -> None:
+        started = time.monotonic()
+        frame, message = None, None
         try:
             frame = self.source.read_next()
         except Exception as error:
-            self.signals.finished.emit((self.generation, self.source, None, str(error)))
-        else:
-            self.signals.finished.emit((self.generation, self.source, frame, None))
+            message = str(error)
+        elapsed = (time.monotonic() - started) * 1000
+        with self._lock:
+            self._finished = True
+            retired = self._retired
+        if retired:
+            self.source.close()
+        self.signals.finished.emit((self.generation, frame, message, elapsed))
 
 
 class AnimationPlayer(QObject):
-    """Decode one frame at a time and never get ahead of ASCII rendering."""
+    """Allow one frame in flight from decode through presentation."""
 
     frameReady = Signal(object)
+    framePresented = Signal()
     error = Signal(str)
     playbackChanged = Signal(bool)
 
-    def __init__(self, parent: QObject | None = None) -> None:
+    def __init__(
+        self, parent: QObject | None = None, *, clock: Callable[[], float] = time.monotonic
+    ) -> None:
         super().__init__(parent)
-        self._pool = QThreadPool(self)
-        self._pool.setMaxThreadCount(1)
+        self._pool = background_pool("animationDecodePool")
+        self._clock = clock
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
-        self._timer.timeout.connect(self._decode)
+        self._timer.setTimerType(Qt.TimerType.PreciseTimer)
+        self._timer.timeout.connect(self._present)
         self._source: AnimationSource | None = None
-        self._active_source: AnimationSource | None = None
-        self._last_frame: DecodedFrame | None = None
+        self._active: DecodeTask | None = None
         self._generation = 0
-        self._decode_pending = False
+        self._presentation: Callable[[], None] | None = None
         self._awaiting_render = False
         self._playing = False
-        self._shutting_down = False
-        self._frame_shown_at = 0.0
+        self._closed = False
+        self._interval = MIN_FRAME_INTERVAL
+        self._deadline: float | None = None
+        self._last_presented: float | None = None
+        self._frame_started = 0.0
+        self.actual_fps: float | None = None
+        self.decode_ms = 0.0
+        self.presentation_ms = 0.0
+        self.total_ms = 0.0
 
     @property
     def source(self) -> AnimationSource | None:
@@ -61,26 +92,42 @@ class AnimationPlayer(QObject):
         return self._playing
 
     def set_source(self, source: AnimationSource) -> None:
+        if self._closed:
+            source.close()
+            return
         self.stop()
         self._source = source
-        self._set_playing(True)
-        self._schedule_next(0.0)
+        self.play()
+
+    def set_playback(self, settings: PlaybackSettings, restart: bool) -> None:
+        if not isinstance(self._source, PlaybackControllable):
+            return
+        self._source.set_playback(settings, restart=restart)
+        if restart:
+            self._generation += 1
+            self.cancel_presentation()
+            self._awaiting_render = False
+            self._deadline = None
+            self._decode()
 
     def _set_playing(self, playing: bool) -> None:
-        if self._playing == playing:
-            return
-        self._playing = playing
-        self.playbackChanged.emit(playing)
+        if self._playing != playing:
+            self._playing = playing
+            self.playbackChanged.emit(playing)
 
     def play(self) -> None:
-        if self._source is None or self._shutting_down:
+        if self._source is None or self._closed or self._playing:
             return
+        self._deadline = self._last_presented = self.actual_fps = None
         self._set_playing(True)
-        self._schedule_next(0.0)
+        self._decode()
 
     def pause(self) -> None:
-        self._timer.stop()
         self._set_playing(False)
+        self._deadline = self._last_presented = self.actual_fps = None
+        self._timer.stop()
+        if self._presentation is not None:
+            self._present()
 
     def toggle(self) -> None:
         if self._playing:
@@ -88,75 +135,86 @@ class AnimationPlayer(QObject):
         else:
             self.play()
 
+    def cancel_presentation(self) -> None:
+        self._timer.stop()
+        self._presentation = None
+
     def stop(self) -> None:
         self._generation += 1
-        self._timer.stop()
-        self._set_playing(False)
+        self.cancel_presentation()
+        self.pause()
         self._awaiting_render = False
-        self._last_frame = None
         source, self._source = self._source, None
-        if source is not None and source is not self._active_source:
-            source.close()
-
-    def _schedule_next(self, delay: float) -> None:
-        if (
-            self._source is None
-            or not self._playing
-            or self._decode_pending
-            or self._awaiting_render
-            or self._shutting_down
-        ):
-            return
-        self._timer.start(max(0, round(delay * 1000)))
+        if source is not None:
+            if self._active is not None and self._active.source is source:
+                self._active.retire()
+            else:
+                source.close()
 
     def _decode(self) -> None:
-        if self._source is None or not self._playing or self._decode_pending:
+        if self._source is None or not self._playing or self._active or self._awaiting_render:
             return
-        if self._awaiting_render or self._shutting_down:
-            return
-        source = self._source
-        self._decode_pending = True
-        self._active_source = source
-        task = DecodeTask(source, self._generation)
+        task = DecodeTask(self._source, self._generation)
+        self._active = task
+        self._frame_started = self._clock()
         task.signals.finished.connect(self._on_decoded)
         self._pool.start(task)
 
     @Slot(object)
     def _on_decoded(self, payload: object) -> None:
-        generation, source, frame, error = payload
-        self._decode_pending = False
-        if self._active_source is source:
-            self._active_source = None
-        if source is not self._source:
-            source.close()
-            self._schedule_next(0.0)
+        generation, frame, error, elapsed = payload
+        self._active = None
+        if self._closed:
+            return
+        if generation != self._generation or not self._playing:
+            self._decode()
             return
         if error is not None:
-            self._set_playing(False)
-            self.error.emit(str(error))
+            self.pause()
+            self.error.emit(error)
             return
-        if generation != self._generation or not self._playing or self._shutting_down:
-            self._schedule_next(0.0)
-            return
-
-        self._last_frame = frame
+        self.decode_ms = elapsed
+        self._interval = max(frame.duration, MIN_FRAME_INTERVAL)
         self._awaiting_render = True
-        self._frame_shown_at = time.monotonic()
         self.frameReady.emit(frame)
 
-    def notify_render_complete(self) -> None:
-        if not self._awaiting_render:
+    def submit_presentation(self, present: Callable[[], None]) -> None:
+        if self._closed:
             return
+        if not self._awaiting_render:
+            present()
+            return
+        self._presentation = present
+        self._present()
+
+    def _present(self) -> None:
+        if self._presentation is None:
+            return
+        started = self._clock()
+        if self._playing and self._deadline is not None and self._deadline > started:
+            self._timer.start(math.ceil((self._deadline - started) * 1000))
+            return
+        present, self._presentation = self._presentation, None
+        previous = self._last_presented
+        self.actual_fps = (
+            1 / (started - previous) if previous is not None and started > previous else None
+        )
+        present()
+        finished = self._clock()
+        self.presentation_ms = (finished - started) * 1000
+        self.total_ms = (finished - self._frame_started) * 1000
         self._awaiting_render = False
-        duration = self._last_frame.duration if self._last_frame is not None else 0.0
-        remaining = max(0.0, duration - (time.monotonic() - self._frame_shown_at))
-        self._schedule_next(remaining)
+        self.framePresented.emit()
+        if self._playing:
+            self._last_presented = started
+            # Rebase after late output. Each source frame gets its interval, with no catch-up burst.
+            self._deadline = started + self._interval
+            self._decode()
+
+    def abandon_frame(self) -> None:
+        self.cancel_presentation()
+        self._awaiting_render = False
 
     def shutdown(self) -> None:
-        self._shutting_down = True
+        self._closed = True
         self.stop()
-        self._pool.waitForDone(5000)
-        if self._active_source is not None:
-            self._active_source.close()
-            self._active_source = None
-        self._decode_pending = False

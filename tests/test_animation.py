@@ -7,7 +7,8 @@ from PIL import Image
 from tests.support import configure_test_settings, process_events_for, wait_until
 
 import ascii_next.image_io as image_io
-from ascii_next.image_io import GifSource, Mp4Source
+from ascii_next.i18n import set_language
+from ascii_next.image_io import GifSource, VideoSource
 from ascii_next.main_window import MainWindow
 
 
@@ -37,7 +38,7 @@ def test_gif_frames_loop_and_are_downscaled(tmp_path) -> None:
         assert first.image.getpixel((10, 10)) == (0, 0, 0)
         assert second.image.getpixel((10, 10)) == (255, 255, 255)
         assert (first.index, second.index, third.index) == (0, 1, 0)
-        assert first.duration >= 1 / image_io.MAX_ANIMATION_FPS
+        assert first.duration == pytest.approx(0.07)
     finally:
         source.close()
 
@@ -52,7 +53,7 @@ def test_mp4_frames_decode_sequentially_and_loop(tmp_path) -> None:
         writer.write(frame)
     writer.release()
 
-    source = Mp4Source(path)
+    source = VideoSource(path)
     try:
         assert source.info.kind == "MP4"
         assert source.info.source_size == (96, 48)
@@ -74,15 +75,34 @@ class FakeCapture:
             cv2.CAP_PROP_FRAME_COUNT: frame_count,
         }
         self.released = False
+        self.position = 0
+        self.seeks = []
+        self.actual_count = frame_count
+        self.corrupt_at = None
 
     def isOpened(self) -> bool:
+        return True
+
+    def open(self, *args) -> bool:
         return True
 
     def get(self, prop):
         return self.values.get(prop, 0)
 
     def set(self, prop, value) -> bool:
+        if prop == cv2.CAP_PROP_POS_FRAMES:
+            self.seeks.append(value)
+            self.position = value
         return True
+
+    def grab(self) -> bool:
+        if self.position >= self.actual_count or self.position == self.corrupt_at:
+            return False
+        self.position += 1
+        return True
+
+    def retrieve(self):
+        return True, np.full((48, 96, 3), self.position % 256, dtype=np.uint8)
 
     def release(self) -> None:
         self.released = True
@@ -92,16 +112,90 @@ class FakeCapture:
     ("capture", "message"),
     [
         (FakeCapture(width=9000), "Максимум по любой стороне"),
-        (FakeCapture(frame_count=30 * 601), "Лимит — 10 мин"),
+        (FakeCapture(fps=float("nan")), "частоту кадров"),
     ],
 )
 def test_video_metadata_limits_release_decoder(tmp_path, monkeypatch, capture, message) -> None:
     path = tmp_path / "limits.mp4"
     path.write_bytes(b"not decoded")
-    monkeypatch.setattr(image_io.cv2, "VideoCapture", lambda _: capture)
+    monkeypatch.setattr(image_io.cv2, "VideoCapture", lambda *_: capture)
     with pytest.raises(ValueError, match=message):
-        Mp4Source(path)
+        VideoSource(path)
     assert capture.released
+
+
+@pytest.mark.parametrize("delays", [[40, 200, 120], [0, 200, 120]])
+def test_gif_timestamps_accumulate_and_duration_is_learned_at_eof(tmp_path, delays) -> None:
+    path = tmp_path / "timing.gif"
+    first, second, third = [Image.new("RGB", (8, 8), color) for color in ("red", "blue", "green")]
+    first.save(path, save_all=True, append_images=[second, third], duration=delays)
+    source = GifSource(path)
+    try:
+        assert source.info.duration is None
+        frames = [source.read_next() for _ in range(4)]
+        initial = (delays[0] or 100) / 1000
+        assert [frame.timestamp for frame in frames] == pytest.approx(
+            [0.0, initial, initial + 0.2, 0.0]
+        )
+        assert source.info.duration == pytest.approx(initial + 0.32)
+        assert source.info.frame_count == 3
+    finally:
+        source.close()
+
+
+def test_downsampling_sequentially_and_validating_timeline(tmp_path, monkeypatch) -> None:
+    path = tmp_path / "60fps.mp4"
+    path.write_bytes(b"video")
+    path_type = type(path)
+    original_stat = path_type.stat
+
+    def large_video_stat(candidate, *args, **kwargs):
+        if candidate == path:
+            return type("Metadata", (), {"st_size": 2 * 1024**3})()
+        return original_stat(candidate, *args, **kwargs)
+
+    monkeypatch.setattr(path_type, "stat", large_video_stat)
+    capture = FakeCapture(fps=60.0, frame_count=60 * 7200)
+    monkeypatch.setattr(image_io.cv2, "VideoCapture", lambda *_: capture)
+    source = VideoSource(path)
+    try:
+        assert source.info.duration == 7200
+        assert [source.read_next().index for _ in range(4)] == [0, 4, 8, 12]
+        assert capture.seeks == []
+        for start, end in [(float("nan"), 1.0), (0.0, float("inf")), (False, 1.0)]:
+            with pytest.raises(ValueError):
+                source.set_playback(image_io.PlaybackSettings(15, 1, start, end))
+        source.set_playback(image_io.PlaybackSettings(15, 2, 1.0, 1.2), restart=True)
+        assert [source.read_next().index for _ in range(3)] == [60, 68, 60]
+        assert capture.seeks == [60, 60]
+        capture.corrupt_at = 63
+        with pytest.raises(OSError, match="декодировать"):
+            source.read_next()
+        assert capture.seeks == [60, 60]
+    finally:
+        source.close()
+
+
+def test_video_learns_unknown_eof_and_reports_decode_failure_in_english(
+    tmp_path, monkeypatch
+) -> None:
+    path = tmp_path / "unknown.mp4"
+    path.write_bytes(b"video")
+    capture = FakeCapture(fps=15, frame_count=0)
+    capture.actual_count = 3
+    monkeypatch.setattr(image_io.cv2, "VideoCapture", lambda *_: capture)
+    source = VideoSource(path)
+    try:
+        assert source.info.duration is None
+        assert [source.read_next().index for _ in range(4)] == [0, 1, 2, 0]
+        assert source.info.duration == pytest.approx(0.2)
+        assert capture.seeks == [0]
+        capture.corrupt_at = 1
+        set_language("en")
+        with pytest.raises(OSError, match="Could not decode video frame 2"):
+            source.read_next()
+    finally:
+        source.close()
 
 
 def test_gif_live_preview_advances_and_pauses(app, tmp_path) -> None:

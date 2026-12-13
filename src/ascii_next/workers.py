@@ -5,9 +5,10 @@ from dataclasses import dataclass
 from threading import Event
 
 from PIL import Image
-from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal, Slot
+from PySide6.QtCore import QObject, QRunnable, Signal, Slot
 
-from .engine import RenderCancelled, render_ascii, render_processed_preview
+from .background import background_pool
+from .engine import MAX_STILL_PREVIEW_EDGE, RenderCancelled, render_ascii, render_processed_preview
 from .models import RenderResult, RenderSettings
 
 
@@ -18,6 +19,7 @@ class RenderRequest:
     settings: RenderSettings
     cell_aspect: float
     include_preview: bool = True
+    preview_edge: int = MAX_STILL_PREVIEW_EDGE
 
 
 class WorkerSignals(QObject):
@@ -46,12 +48,15 @@ class RenderTask(QRunnable):
                 self.request.cell_aspect,
                 cancelled=self._cancelled.is_set,
             )
+            ascii_ms = (time.perf_counter() - started) * 1000
             preview = None
+            preview_started = time.perf_counter()
             if self.request.include_preview:
                 preview = render_processed_preview(
                     self.request.image,
                     self.request.settings,
                     cancelled=self._cancelled.is_set,
+                    maximum_edge=self.request.preview_edge,
                 )
             if self._cancelled.is_set():
                 raise RenderCancelled
@@ -61,7 +66,13 @@ class RenderTask(QRunnable):
         except Exception as error:
             self.signals.failed.emit((self.request.generation, str(error)))
         else:
-            result = RenderResult(art, elapsed_ms, processed_preview=preview)
+            result = RenderResult(
+                art,
+                elapsed_ms,
+                processed_preview=preview,
+                ascii_ms=ascii_ms,
+                preview_ms=(time.perf_counter() - preview_started) * 1000 if preview else 0.0,
+            )
             self.signals.succeeded.emit((self.request.generation, result))
 
 
@@ -74,8 +85,7 @@ class RenderController(QObject):
 
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
-        self._pool = QThreadPool(self)
-        self._pool.setMaxThreadCount(1)
+        self._pool = background_pool("asciiRenderPool")
         self._generation = 0
         self._pending: RenderRequest | None = None
         self._active: RenderTask | None = None
@@ -99,6 +109,7 @@ class RenderController(QObject):
         cell_aspect: float,
         *,
         include_preview: bool = True,
+        preview_edge: int = MAX_STILL_PREVIEW_EDGE,
     ) -> None:
         if self._shutting_down:
             return
@@ -109,6 +120,7 @@ class RenderController(QObject):
             settings,
             cell_aspect,
             include_preview,
+            preview_edge,
         )
         self._cancel_active()
         if not self._running:
@@ -160,11 +172,9 @@ class RenderController(QObject):
         self._running = False
         if self._pending is not None and not self._shutting_down:
             self._start_pending()
-        else:
+        elif not self._shutting_down:
             self.busyChanged.emit(False)
 
     def shutdown(self) -> None:
         self._shutting_down = True
-        self._pending = None
-        self._cancel_active()
-        self._pool.waitForDone(5000)
+        self.invalidate()

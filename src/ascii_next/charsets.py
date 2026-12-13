@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+DEFAULT_CHARSET = " .:-=+*#%@"
+
 
 def _braille_charset() -> str:
     """Return all Braille patterns, ordered by dot count and then codepoint."""
@@ -13,7 +15,7 @@ def _braille_charset() -> str:
 
 
 CHARSET_PRESETS: dict[str, tuple[str, str]] = {
-    "ascii_classic": ("ASCII — классика", " .:-=+*#%@"),
+    "ascii_classic": ("ASCII — классика", DEFAULT_CHARSET),
     "ascii_detailed": ("ASCII — детально", " .,:;irsXA253hMHGS#9B&@"),
     "blocks": ("Блоки", " ░▒▓█"),
     "braille": ("Брайль — 256", _braille_charset()),

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QTextOption
+from PySide6.QtGui import QFontMetricsF, QTextOption
 from PySide6.QtWidgets import QPlainTextEdit
 
 
@@ -22,9 +22,14 @@ class AsciiView(QPlainTextEdit):
             return
         self._centering = True
         try:
-            document_height = self.document().documentLayout().documentSize().height()
-            top = max(0, round((self.viewport().height() - document_height) / 2))
-            self.setViewportMargins(0, top, 0, 0)
+            document = self.document()
+            line_height = QFontMetricsF(document.defaultFont()).lineSpacing()
+            document_height = document.blockCount() * line_height + 2 * document.documentMargin()
+            current = self.viewportMargins().top()
+            available = self.viewport().height() + current
+            top = max(0, round((available - document_height) / 2))
+            if top != current:
+                self.setViewportMargins(0, top, 0, 0)
         finally:
             self._centering = False
 

@@ -1,18 +1,69 @@
 from __future__ import annotations
 
-from PySide6.QtCore import QSignalBlocker, Qt, Signal
+from decimal import Decimal
+
+from PySide6.QtCore import QCoreApplication, QEvent, QObject, QPointF, QSignalBlocker, Qt, Signal
+from PySide6.QtGui import QWheelEvent
 from PySide6.QtWidgets import (
+    QAbstractItemView,
+    QAbstractSlider,
+    QAbstractSpinBox,
+    QComboBox,
     QDoubleSpinBox,
     QFrame,
     QGridLayout,
     QHBoxLayout,
     QLabel,
     QPushButton,
+    QScrollArea,
     QSlider,
     QWidget,
 )
 
 from .i18n import tr
+from .setting_specs import RENDER_NUMERIC
+
+MIN_ZOOM_PERCENT = 1
+MAX_ZOOM_PERCENT = 2000
+
+
+class ScrollWheelGuard(QObject):
+    def __init__(self, panel: QWidget) -> None:
+        super().__init__(panel)
+        self._panel = panel
+        QCoreApplication.instance().installEventFilter(self)
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        if event.type() != QEvent.Type.Wheel or not isinstance(watched, QWidget):
+            return False
+        widget = watched
+        guarded = False
+        while widget is not None and widget is not self._panel:
+            if isinstance(widget, QAbstractItemView) or widget.isWindow():
+                return False
+            guarded |= isinstance(widget, (QAbstractSlider, QAbstractSpinBox, QComboBox))
+            widget = widget.parentWidget()
+        if widget is None or not guarded:
+            return False
+        scroll = self._panel.parentWidget()
+        while scroll is not None and not isinstance(scroll, QScrollArea):
+            scroll = scroll.parentWidget()
+        if scroll is not None:
+            viewport = scroll.viewport()
+            forwarded = QWheelEvent(
+                QPointF(viewport.mapFromGlobal(event.globalPosition().toPoint())),
+                event.globalPosition(),
+                event.pixelDelta(),
+                event.angleDelta(),
+                event.buttons(),
+                event.modifiers(),
+                event.phase(),
+                event.inverted(),
+                event.source(),
+                event.pointingDevice(),
+            )
+            QCoreApplication.sendEvent(viewport, forwarded)
+        return True
 
 
 class SliderField(QWidget):
@@ -34,6 +85,7 @@ class SliderField(QWidget):
     ) -> None:
         super().__init__(parent)
         self.scale = scale
+        self._decimals = decimals
 
         self.slider = QSlider(Qt.Orientation.Horizontal)
         self.slider.setRange(round(minimum * scale), round(maximum * scale))
@@ -41,13 +93,13 @@ class SliderField(QWidget):
         self.slider.setPageStep(max(1, round(step * scale * 5)))
 
         self.spin_box = QDoubleSpinBox()
-        self.spin_box.setRange(minimum, maximum)
         self.spin_box.setDecimals(decimals)
+        self.spin_box.setRange(minimum, maximum)
         self.spin_box.setSingleStep(step)
         self.spin_box.setSuffix(suffix)
         self.spin_box.setKeyboardTracking(False)
         self.spin_box.setAccelerated(True)
-        self.spin_box.setMinimumWidth(82)
+        self.spin_box.setMinimumWidth(68)
 
         layout = QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -75,8 +127,23 @@ class SliderField(QWidget):
 
     def set_value(self, value: float) -> None:
         with QSignalBlocker(self.slider), QSignalBlocker(self.spin_box):
+            decimals = min(323, max(self._decimals, -Decimal(str(value)).as_tuple().exponent))
+            self.spin_box.setDecimals(decimals)
             self.slider.setValue(round(value * self.scale))
             self.spin_box.setValue(value)
+
+    @classmethod
+    def for_setting(cls, name: str) -> SliderField:
+        spec = RENDER_NUMERIC[name]
+        return cls(
+            spec.minimum,
+            spec.maximum,
+            spec.step,
+            spec.default,
+            decimals=spec.decimals,
+            scale=10**spec.decimals,
+            suffix=spec.suffix,
+        )
 
 
 class SqueezePopup(QFrame):
@@ -92,7 +159,7 @@ class SqueezePopup(QFrame):
         layout.setHorizontalSpacing(9)
         layout.setVerticalSpacing(8)
 
-        self.title = QLabel(tr("Ужимка изображения"))
+        self.title = QLabel(tr("Масштаб по осям"))
         self.title.setObjectName("panelTitle")
         layout.addWidget(self.title, 0, 0, 1, 3)
         self.x_slider = self._make_slider()
@@ -126,12 +193,12 @@ class SqueezePopup(QFrame):
         return slider
 
     def retranslate(self) -> None:
-        self.title.setText(tr("Ужимка изображения"))
+        self.title.setText(tr("Масштаб по осям"))
         self.x_label.setText(tr("Ширина"))
         self.y_label.setText(tr("Высота"))
         self.reset_button.setText(tr("Сбросить"))
-        self.x_slider.setAccessibleName(tr("Ужимка по ширине"))
-        self.y_slider.setAccessibleName(tr("Ужимка по высоте"))
+        self.x_slider.setAccessibleName(tr("Масштаб по ширине"))
+        self.y_slider.setAccessibleName(tr("Масштаб по высоте"))
 
     def _changed(self) -> None:
         self.x_value.setText(f"{self.x_slider.value()}%")
@@ -156,7 +223,10 @@ class ZoomControl(QWidget):
     zoomChanged = Signal(int)
 
     def __init__(
-        self, minimum: int = 1, maximum: int = 2000, parent: QWidget | None = None
+        self,
+        minimum: int = MIN_ZOOM_PERCENT,
+        maximum: int = MAX_ZOOM_PERCENT,
+        parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
         layout = QHBoxLayout(self)
