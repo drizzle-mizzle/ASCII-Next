@@ -1,4 +1,4 @@
-# <img src="src/ascii_next/assets/icon.png" alt="" width="56" align="middle"> ASCII Next
+# <img src="src/ascii_next/assets/icon.png" alt="" width="56" align="middle"> ASCII Next | Advanced ASCII Art Generator
 
 **Turn images and video into ASCII art.**
 
