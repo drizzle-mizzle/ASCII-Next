@@ -7,20 +7,19 @@ from threading import Lock
 
 from PySide6.QtCore import QObject, QRunnable, Qt, QTimer, Signal, Slot
 
-from .background import background_pool
+from .background import WorkerResults, background_pool, worker_results
 from .image_io import MIN_FRAME_INTERVAL, AnimationSource, PlaybackControllable, PlaybackSettings
 
 
-class DecoderSignals(QObject):
-    finished = Signal(object)
-
-
 class DecodeTask(QRunnable):
-    def __init__(self, source: AnimationSource, generation: int) -> None:
+    def __init__(
+        self, source: AnimationSource, generation: int, owner: object, results: WorkerResults
+    ) -> None:
         super().__init__()
         self.source = source
         self.generation = generation
-        self.signals = DecoderSignals()
+        self._owner = owner
+        self._results = results
         self._lock = Lock()
         self._finished = False
         self._retired = False
@@ -46,7 +45,7 @@ class DecodeTask(QRunnable):
             retired = self._retired
         if retired:
             self.source.close()
-        self.signals.finished.emit((self.generation, frame, message, elapsed))
+        self._results.finished.emit((self._owner, self.generation, frame, message, elapsed))
 
 
 class AnimationPlayer(QObject):
@@ -62,6 +61,9 @@ class AnimationPlayer(QObject):
     ) -> None:
         super().__init__(parent)
         self._pool = background_pool("animationDecodePool")
+        self._results = worker_results(self._pool)
+        self._results.finished.connect(self._on_decoded, Qt.ConnectionType.QueuedConnection)
+        self._owner = object()
         self._clock = clock
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
@@ -154,15 +156,16 @@ class AnimationPlayer(QObject):
     def _decode(self) -> None:
         if self._source is None or not self._playing or self._active or self._awaiting_render:
             return
-        task = DecodeTask(self._source, self._generation)
+        task = DecodeTask(self._source, self._generation, self._owner, self._results)
         self._active = task
         self._frame_started = self._clock()
-        task.signals.finished.connect(self._on_decoded)
         self._pool.start(task)
 
     @Slot(object)
     def _on_decoded(self, payload: object) -> None:
-        generation, frame, error, elapsed = payload
+        owner, generation, frame, error, elapsed = payload
+        if owner is not self._owner:
+            return
         self._active = None
         if self._closed:
             return

@@ -10,7 +10,7 @@ from PySide6.QtWidgets import QApplication, QPlainTextEdit
 from ascii_next.image_io import load_image
 from ascii_next.models import Algorithm, DitherMethod, RenderSettings
 from ascii_next.preview_playback import MAX_LIVE_FILTER_EDGE
-from ascii_next.workers import RenderRequest, RenderTask
+from ascii_next.workers import RenderRequest, execute_render
 
 
 def main() -> None:
@@ -34,17 +34,11 @@ def main() -> None:
                 )
                 samples = []
                 for iteration in range(4):
-                    result = []
-                    task = RenderTask(
+                    rendered = execute_render(
                         RenderRequest(
                             iteration, image, settings, 0.53, overlay, MAX_LIVE_FILTER_EDGE
                         )
                     )
-                    task.signals.succeeded.connect(
-                        lambda payload, results=result: results.append(payload[1])
-                    )
-                    task.run()
-                    rendered = result[0]
                     started = perf_counter()
                     view.setPlainText(rendered.art.text)
                     application.processEvents()

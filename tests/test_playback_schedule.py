@@ -4,6 +4,7 @@ from threading import Event
 
 import pytest
 from PIL import Image
+from PySide6.QtCore import QCoreApplication, QEvent
 from tests.support import process_events_for, wait_until
 
 import ascii_next.media_session as media_session
@@ -100,9 +101,12 @@ def test_rapid_replacement_and_shutdown_keep_active_decoder_owned(app) -> None:
         player.shutdown()
         assert not old.closed.is_set()
         assert newest.closed.is_set()
+        player.deleteLater()
+        QCoreApplication.sendPostedEvents(player, QEvent.Type.DeferredDelete)
     finally:
         gate.set()
-        player.shutdown()
+        if not newest.closed.is_set():
+            player.shutdown()
     wait_until(app, old.closed.is_set)
     assert not frames
 

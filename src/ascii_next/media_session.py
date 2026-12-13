@@ -7,9 +7,9 @@ from pathlib import Path
 from threading import Lock
 
 from PIL import Image
-from PySide6.QtCore import QObject, QRunnable, Signal, Slot
+from PySide6.QtCore import QObject, QRunnable, Qt, Signal, Slot
 
-from .background import background_pool
+from .background import WorkerResults, background_pool, worker_results
 from .image_io import ANIMATION_EXTENSIONS, AnimationSource, load_image, open_animation
 
 
@@ -21,17 +21,21 @@ class MediaLoad:
     example: bool = False
 
 
-class LoadSignals(QObject):
-    finished = Signal(int)
-
-
 class LoadTask(QRunnable):
-    def __init__(self, path: Traversable, generation: int, example: bool) -> None:
+    def __init__(
+        self,
+        path: Traversable,
+        generation: int,
+        example: bool,
+        owner: object,
+        results: WorkerResults,
+    ) -> None:
         super().__init__()
         self.path = path
         self.generation = generation
         self.example = example
-        self.signals = LoadSignals()
+        self._owner = owner
+        self._results = results
         self._lock = Lock()
         self._cancelled = False
         self._result: MediaLoad | None = None
@@ -73,7 +77,7 @@ class LoadTask(QRunnable):
                 self._result = MediaLoad(path, content, error_text, self.example)
         if cancelled and content is not None:
             content.close()
-        self.signals.finished.emit(self.generation)
+        self._results.finished.emit((self._owner, self.generation))
 
 
 class MediaSessionController(QObject):
@@ -82,6 +86,9 @@ class MediaSessionController(QObject):
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
         self._pool = background_pool("mediaOpenPool")
+        self._results = worker_results(self._pool)
+        self._results.finished.connect(self._finished, Qt.ConnectionType.QueuedConnection)
+        self._owner = object()
         self._generation = 0
         self._active: LoadTask | None = None
         self._pending: tuple[Traversable, int, bool] | None = None
@@ -101,14 +108,16 @@ class MediaSessionController(QObject):
     def _start_pending(self) -> None:
         if self._pending is None:
             return
-        task = LoadTask(*self._pending)
+        task = LoadTask(*self._pending, self._owner, self._results)
         self._pending = None
         self._active = task
-        task.signals.finished.connect(self._finished)
         self._pool.start(task)
 
-    @Slot(int)
-    def _finished(self, generation: int) -> None:
+    @Slot(object)
+    def _finished(self, payload: object) -> None:
+        owner, generation = payload
+        if owner is not self._owner:
+            return
         task, self._active = self._active, None
         if task is None:
             return

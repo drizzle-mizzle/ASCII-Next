@@ -1,6 +1,10 @@
 from __future__ import annotations
 
-from PySide6.QtCore import QCoreApplication, QThreadPool
+from PySide6.QtCore import QCoreApplication, QObject, QThreadPool, Signal
+
+
+class WorkerResults(QObject):
+    finished = Signal(object)
 
 
 def background_pool(name: str) -> QThreadPool:
@@ -11,4 +15,10 @@ def background_pool(name: str) -> QThreadPool:
         pool = QThreadPool(application)
         pool.setObjectName(name)
         pool.setMaxThreadCount(1)
+        # A runnable can finish after its window and controller have been deleted.
+        WorkerResults(pool)
     return pool
+
+
+def worker_results(pool: QThreadPool) -> WorkerResults:
+    return pool.findChild(WorkerResults)

@@ -10,7 +10,7 @@ from ascii_next.fonts import (
 )
 
 
-def test_steam_preset_uses_the_store_body_font_stack() -> None:
+def test_arial_preset_resolves_available_sans_serif() -> None:
     preset = FONT_PRESETS["arial"]
     assert preset.families == ("Arial", "Helvetica", "sans-serif")
     assert resolve_installed_family(preset, ["Verdana", "Helvetica"]) == "Helvetica"

@@ -5,10 +5,16 @@ from dataclasses import dataclass
 from threading import Event
 
 from PIL import Image
-from PySide6.QtCore import QObject, QRunnable, Signal, Slot
+from PySide6.QtCore import QObject, QRunnable, Qt, Signal, Slot
 
-from .background import background_pool
-from .engine import MAX_STILL_PREVIEW_EDGE, RenderCancelled, render_ascii, render_processed_preview
+from .background import WorkerResults, background_pool, worker_results
+from .engine import (
+    MAX_STILL_PREVIEW_EDGE,
+    CancellationCheck,
+    RenderCancelled,
+    render_ascii,
+    render_processed_preview,
+)
 from .models import RenderResult, RenderSettings
 
 
@@ -22,17 +28,12 @@ class RenderRequest:
     preview_edge: int = MAX_STILL_PREVIEW_EDGE
 
 
-class WorkerSignals(QObject):
-    succeeded = Signal(object)
-    failed = Signal(object)
-    cancelled = Signal(object)
-
-
 class RenderTask(QRunnable):
-    def __init__(self, request: RenderRequest) -> None:
+    def __init__(self, request: RenderRequest, owner: object, results: WorkerResults) -> None:
         super().__init__()
         self.request = request
-        self.signals = WorkerSignals()
+        self._owner = owner
+        self._results = results
         self._cancelled = Event()
 
     def cancel(self) -> None:
@@ -40,40 +41,41 @@ class RenderTask(QRunnable):
 
     @Slot()
     def run(self) -> None:
-        started = time.perf_counter()
+        result, message = None, None
         try:
-            art = render_ascii(
-                self.request.image,
-                self.request.settings,
-                self.request.cell_aspect,
-                cancelled=self._cancelled.is_set,
-            )
-            ascii_ms = (time.perf_counter() - started) * 1000
-            preview = None
-            preview_started = time.perf_counter()
-            if self.request.include_preview:
-                preview = render_processed_preview(
-                    self.request.image,
-                    self.request.settings,
-                    cancelled=self._cancelled.is_set,
-                    maximum_edge=self.request.preview_edge,
-                )
-            if self._cancelled.is_set():
-                raise RenderCancelled
-            elapsed_ms = (time.perf_counter() - started) * 1000.0
+            result = execute_render(self.request, self._cancelled.is_set)
         except RenderCancelled:
-            self.signals.cancelled.emit(self.request.generation)
+            pass
         except Exception as error:
-            self.signals.failed.emit((self.request.generation, str(error)))
-        else:
-            result = RenderResult(
-                art,
-                elapsed_ms,
-                processed_preview=preview,
-                ascii_ms=ascii_ms,
-                preview_ms=(time.perf_counter() - preview_started) * 1000 if preview else 0.0,
-            )
-            self.signals.succeeded.emit((self.request.generation, result))
+            message = str(error)
+        self._results.finished.emit((self._owner, self.request.generation, result, message))
+
+
+def execute_render(
+    request: RenderRequest, cancelled: CancellationCheck | None = None
+) -> RenderResult:
+    started = time.perf_counter()
+    art = render_ascii(request.image, request.settings, request.cell_aspect, cancelled=cancelled)
+    ascii_ms = (time.perf_counter() - started) * 1000
+    preview = None
+    preview_started = time.perf_counter()
+    if request.include_preview:
+        preview = render_processed_preview(
+            request.image,
+            request.settings,
+            cancelled=cancelled,
+            maximum_edge=request.preview_edge,
+        )
+    if cancelled is not None and cancelled():
+        raise RenderCancelled
+    finished = time.perf_counter()
+    return RenderResult(
+        art,
+        (finished - started) * 1000,
+        processed_preview=preview,
+        ascii_ms=ascii_ms,
+        preview_ms=(finished - preview_started) * 1000 if preview is not None else 0.0,
+    )
 
 
 class RenderController(QObject):
@@ -86,6 +88,9 @@ class RenderController(QObject):
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
         self._pool = background_pool("asciiRenderPool")
+        self._results = worker_results(self._pool)
+        self._results.finished.connect(self._on_task_done, Qt.ConnectionType.QueuedConnection)
+        self._owner = object()
         self._generation = 0
         self._pending: RenderRequest | None = None
         self._active: RenderTask | None = None
@@ -134,38 +139,23 @@ class RenderController(QObject):
         self._running = True
         self.busyChanged.emit(True)
 
-        task = RenderTask(request)
+        task = RenderTask(request, self._owner, self._results)
         self._active = task
-        task.signals.succeeded.connect(self._on_succeeded)
-        task.signals.failed.connect(self._on_failed)
-        task.signals.cancelled.connect(self._on_cancelled)
         self._pool.start(task)
 
-    def _is_active(self, generation: int) -> bool:
-        return self._active is not None and self._active.request.generation == generation
-
     @Slot(object)
-    def _on_succeeded(self, payload: object) -> None:
-        generation, result = payload
-        if not self._is_active(generation):
+    def _on_task_done(self, payload: object) -> None:
+        owner, generation, result, message = payload
+        if owner is not self._owner:
+            return
+        if self._active is None or self._active.request.generation != generation:
             return
         if generation == self._generation:
-            self.resultReady.emit(result)
+            if result is not None:
+                self.resultReady.emit(result)
+            elif message is not None:
+                self.renderingError.emit(message)
         self._finish_task()
-
-    @Slot(object)
-    def _on_failed(self, payload: object) -> None:
-        generation, message = payload
-        if not self._is_active(generation):
-            return
-        if generation == self._generation:
-            self.renderingError.emit(message)
-        self._finish_task()
-
-    @Slot(object)
-    def _on_cancelled(self, generation: int) -> None:
-        if self._is_active(generation):
-            self._finish_task()
 
     def _finish_task(self) -> None:
         self._active = None
