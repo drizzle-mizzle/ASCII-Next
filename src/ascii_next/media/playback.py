@@ -18,6 +18,7 @@ class AnimationInfo:
     frame_count: int | None
     fps: float | None
     duration: float | None
+    average_fps: bool = False
 
 
 @dataclass(frozen=True, slots=True)

@@ -48,7 +48,9 @@ class ImageAnimationSource(TimedAnimationSource):
         self._label = tr("Анимация")
         kind = "APNG" if image.format == "PNG" else image.format
         frame_count, duration = self._probe(image, cancelled)
-        self.info = AnimationInfo(kind, image.size, frame_count, frame_count / duration, duration)
+        self.info = AnimationInfo(
+            kind, image.size, frame_count, frame_count / duration, duration, average_fps=True
+        )
         self._initialize_playback(loop)
         self._index = -1
         self._frame_start = self._frame_end = 0.0

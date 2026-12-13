@@ -15,6 +15,7 @@ from ascii_next.image_io import (
     open_animation,
 )
 from ascii_next.main_window import MainWindow
+from ascii_next.media_labels import format_size
 from ascii_next.playback_controls import PlaybackControls
 
 
@@ -118,6 +119,9 @@ def test_video_header_is_connected_in_main_window(app, tmp_path) -> None:
         assert playback.speed == 0.5
         assert playback.start == 0.08
         assert playback.end == 0.30
+        assert window.source_metadata_label.text() == (
+            f"MP4 · 12 FPS · Длительность: 0:01 · Кадров: 12 · {format_size(path.stat().st_size)}"
+        )
     finally:
         window.close()
         app.processEvents()

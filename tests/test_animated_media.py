@@ -14,6 +14,7 @@ from PySide6.QtGui import QColor, QFont, QImage
 from PySide6.QtWidgets import QFileDialog
 from tests.support import configure_test_settings, wait_for_result, wait_until
 
+import ascii_next.animation_export as animation_export
 from ascii_next.animation_export import GifExport, export_gif
 from ascii_next.clipboard_media import pasted_media
 from ascii_next.engine import RenderCancelled
@@ -21,6 +22,7 @@ from ascii_next.fonts import FONT_PRESETS, resolve_font
 from ascii_next.image_io import AnimationSource, PlaybackSettings, load_media, open_animation
 from ascii_next.main_window import MainWindow
 from ascii_next.media.video import VideoSource
+from ascii_next.media_labels import format_size
 from ascii_next.models import RenderSettings
 
 
@@ -96,7 +98,7 @@ def test_stills_and_multipage_tiff_are_not_treated_as_animations(tmp_path) -> No
 
 
 @pytest.mark.parametrize(("speed", "expected"), [(1, [10] * 4), (2, [10] * 2)])
-def test_gif_export_keeps_fast_source_timing(app, tmp_path, speed, expected) -> None:
+def test_gif_export_keeps_fast_source_timing(app, tmp_path, monkeypatch, speed, expected) -> None:
     source = tmp_path / "fast.gif"
     output = tmp_path / "art.gif"
     first, *frames = [
@@ -114,9 +116,18 @@ def test_gif_export_keeps_fast_source_timing(app, tmp_path, speed, expected) -> 
         "#16222B",
         False,
     )
-    export_gif(request)
+    clock = iter(range(4))
+    monkeypatch.setattr(animation_export, "monotonic", lambda: next(clock))
+    updates = []
+    byte_size = export_gif(request, progress=updates.append)
     with Image.open(output) as gif:
         assert [gif.seek(i) or gif.info["duration"] for i in range(gif.n_frames)] == expected
+    assert byte_size == output.stat().st_size
+    assert updates[0].estimated_bytes is None
+    assert updates[-1].bytes_written == byte_size - 1
+    if speed == 1:
+        assert updates[-2].estimated_bytes >= updates[-2].bytes_written
+        assert updates[-1].estimated_bytes == byte_size
 
 
 @pytest.mark.parametrize(
@@ -189,6 +200,10 @@ def test_animated_webp_has_video_controls_and_exports_from_the_ui(
         wait_for_result(app, window)
         assert not window.playback_controls.isHidden()
         assert window.export_gif_action.isEnabled()
+        assert window.source_metadata_label.text() == (
+            f"WEBP · В среднем 5 FPS · Длительность: 0:00,60 · Кадров: 3 · "
+            f"{format_size(source.stat().st_size)}"
+        )
         window.animation_player.pause()
         speed = window.playback_controls.speed_spin
         speed.setValue(2)
@@ -199,13 +214,23 @@ def test_animated_webp_has_video_controls_and_exports_from_the_ui(
         assert window._animation_frame_index == 2
         window.playback_controls.start_spin.setValue(0.05)
         window.playback_controls.end_spin.setValue(0.45)
-        monkeypatch.setattr(window._gif_export, "options", lambda: True)
+        options = []
+
+        def capture_options(size, duration):
+            options.append((size, duration))
+            return True
+
+        monkeypatch.setattr(window._gif_export, "options", capture_options)
         monkeypatch.setattr(
             QFileDialog, "getSaveFileName", lambda *args, **kwargs: (str(output), "")
         )
         window.save_gif()
         wait_until(app, lambda: not window._gif_export.busy)
         assert output.is_file()
+        assert options[0][1] == pytest.approx(0.2)
+        with Image.open(output) as gif:
+            assert options[0][0] == gif.size
+        assert format_size(output.stat().st_size) in window.statusBar().currentMessage()
         assert window._source_path == source
     finally:
         window.close()

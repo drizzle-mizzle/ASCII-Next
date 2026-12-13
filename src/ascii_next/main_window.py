@@ -27,7 +27,7 @@ from PySide6.QtWidgets import (
 )
 
 from . import __version__
-from .animation_export import GifExport
+from .animation_export import GifExport, gif_canvas_size, gif_duration
 from .app import application_icon
 from .ascii_view import AsciiView
 from .charsets import CHARSET_PRESETS, charset_preset_key
@@ -43,6 +43,7 @@ from .image_io import (
     ANIMATED_IMAGE_EXTENSIONS,
     STILL_EXTENSIONS,
     VIDEO_EXTENSIONS,
+    AnimationInfo,
     AnimationSource,
     ClipboardFile,
     DecodedFrame,
@@ -50,6 +51,7 @@ from .image_io import (
     PlaybackSettings,
 )
 from .image_view import ImageView
+from .media_labels import format_duration, format_fps, format_size
 from .media_session import MediaLoad, MediaSessionController
 from .models import RenderResult, RenderSettings
 from .playback_controls import PlaybackControls
@@ -82,6 +84,8 @@ class MainWindow(QMainWindow):
         self._image: Image.Image | None = None
         self._scaled_frame: Image.Image | None = None
         self._source_size: tuple[int, int] | None = None
+        self._source_info: AnimationInfo | None = None
+        self._source_byte_size: int | None = None
         self._source_path: Path | None = None
         self._from_clipboard = False
         self._clipboard_file: ClipboardFile | None = None
@@ -288,6 +292,11 @@ class MainWindow(QMainWindow):
         self.actual_button.clicked.connect(self._actual_size_original)
         header.addWidget(self.actual_button)
         layout.addLayout(header)
+        self.source_metadata_label = QLabel()
+        self.source_metadata_label.setObjectName("mutedLabel")
+        self.source_metadata_label.setWordWrap(True)
+        self.source_metadata_label.hide()
+        layout.addWidget(self.source_metadata_label)
         self.image_view = ImageView()
         layout.addWidget(self.image_view, 1)
         zoom_layout = QHBoxLayout()
@@ -379,6 +388,7 @@ class MainWindow(QMainWindow):
         self._on_playback_changed(self.animation_player.is_playing)
         self._update_source_presentation()
         self._update_original_size_label()
+        self._update_source_metadata()
         self._update_result_label()
 
     def show_settings(self) -> None:
@@ -439,6 +449,24 @@ class MainWindow(QMainWindow):
         else:
             self.file_label.setText(_FORMAT_LABEL)
             self.setWindowTitle("ASCII Next")
+
+    def _update_source_metadata(self) -> None:
+        parts = []
+        if (info := self._source_info) is not None:
+            parts.append(info.kind)
+            if info.fps is not None:
+                fps = format_fps(info.fps)
+                parts.append(
+                    tr("В среднем {fps} FPS", fps=fps) if info.average_fps else f"{fps} FPS"
+                )
+            if info.duration is not None:
+                parts.append(tr("Длительность: {time}", time=format_duration(info.duration)))
+            if info.frame_count is not None:
+                parts.append(tr("Кадров: {count}", count=info.frame_count))
+        if self._source_byte_size is not None:
+            parts.append(format_size(self._source_byte_size))
+        self.source_metadata_label.setText(" · ".join(parts))
+        self.source_metadata_label.setVisible(bool(parts))
 
     def _on_processed_toggled(self, visible: bool) -> None:
         self.image_view.set_processed_visible(visible)
@@ -811,12 +839,15 @@ class MainWindow(QMainWindow):
         *,
         example: bool = False,
         from_clipboard: bool = False,
+        byte_size: int | None = None,
     ) -> None:
         self.animation_player.stop()
         self._clipboard_file = None
         self._preview.invalidate()
         self._image = image
         self._source_size = image.size
+        self._source_info = None
+        self._source_byte_size = byte_size
         self._scaled_frame = image
         self._animation_frame_index = -1
         self._animation_frame_serial = 0
@@ -831,16 +862,23 @@ class MainWindow(QMainWindow):
         self.squeeze_button.setEnabled(True)
         self.image_view.set_grid_visible(self.settings_panel.grid_checkbox.isChecked())
         self._update_original_size_label()
+        self._update_source_metadata()
         self.result_label.setText(tr("Выполняется преобразование…"))
         self._schedule_render()
 
     def _set_animation(
-        self, path: Path, source: AnimationSource, clipboard_file: ClipboardFile | None
+        self,
+        path: Path,
+        source: AnimationSource,
+        clipboard_file: ClipboardFile | None,
+        byte_size: int | None,
     ) -> None:
         self._preview.invalidate()
         self._image = None
         self._scaled_frame = None
         self._source_size = source.info.source_size
+        self._source_info = source.info
+        self._source_byte_size = byte_size
         self._animation_frame_index = -1
         self._animation_frame_serial = 0
         self._clipboard_file = clipboard_file
@@ -862,6 +900,7 @@ class MainWindow(QMainWindow):
         self.result_label.setText(tr("Декодирование первого кадра…"))
         self.animation_player.set_source(source)
         self._update_source_presentation()
+        self._update_source_metadata()
         self._update_export_actions()
 
     def load_path(self, path: str | Path | ClipboardFile) -> bool:
@@ -893,13 +932,16 @@ class MainWindow(QMainWindow):
                 result.content,
                 example=result.example,
                 from_clipboard=result.clipboard_file is not None,
+                byte_size=result.byte_size,
             )
             if result.example and self._presets.invalid_count:
                 self.statusBar().showMessage(
                     tr("Не удалось загрузить некоторые сохранённые пресеты."), 8000
                 )
         elif result.content is not None:
-            self._set_animation(result.path, result.content, result.clipboard_file)
+            self._set_animation(
+                result.path, result.content, result.clipboard_file, result.byte_size
+            )
             if self.isMinimized():
                 self._preview.set_minimized(True)
 
@@ -907,6 +949,9 @@ class MainWindow(QMainWindow):
         source = self.animation_player.source
         if source is None:
             return
+        if source.info is not self._source_info:
+            self._source_info = source.info
+            self._update_source_metadata()
         if (
             isinstance(source, PlaybackControllable)
             and source.info.duration is not None
@@ -953,6 +998,9 @@ class MainWindow(QMainWindow):
         self._image = None
         self._scaled_frame = None
         self._source_size = None
+        self._source_info = None
+        self._source_byte_size = None
+        self._update_source_metadata()
         self._pending_frame = None
         self._result = None
         self.image_view.set_image(QImage())
@@ -975,33 +1023,45 @@ class MainWindow(QMainWindow):
 
     def save_gif(self) -> None:
         source, path = self.animation_player.source, self._source_path
-        if not isinstance(source, PlaybackControllable) or path is None or self._gif_export.busy:
-            return
-        transparency = self._gif_export.options()
-        if transparency is None:
+        if (
+            not isinstance(source, PlaybackControllable)
+            or path is None
+            or self._scaled_frame is None
+            or self._gif_export.busy
+        ):
             return
         suggested = Path(self._last_directory) / f"{self._export_stem()}_ascii.gif"
-        output = self._gif_export.select_destination(suggested)
-        if not output or source is not self.animation_player.source or self._scaled_frame is None:
-            return
         theme = current_theme()
         box = self.image_view.crop_box()
         crop = relative_crop(box, self._scaled_frame.size) if box is not None else None
+        request = GifExport(
+            source=self._clipboard_file or path,
+            destination=suggested,
+            playback=source.playback,
+            render=self._current_settings(),
+            font=self.settings_panel.ascii_font(),
+            cell_aspect=self._cell_aspect(),
+            foreground=theme.text,
+            background=theme.preview,
+            transparent=False,
+            scale=(self._squeeze_horizontal, self._squeeze_vertical),
+            crop=crop,
+        )
+        duration = gif_duration(request.playback, source.info.duration)
+        try:
+            size = gif_canvas_size(request, self._render_source_size())
+        except ValueError as error:
+            QMessageBox.critical(self, tr("Ошибка экспорта"), str(error))
+            return
+        transparency = self._gif_export.options(size, duration)
+        if transparency is None:
+            return
+        output = self._gif_export.select_destination(suggested)
+        if not output or source is not self.animation_player.source:
+            return
         self._gif_export.start(
-            GifExport(
-                source=self._clipboard_file or path,
-                destination=output,
-                playback=source.playback,
-                render=self._current_settings(),
-                font=self.settings_panel.ascii_font(),
-                cell_aspect=self._cell_aspect(),
-                foreground=theme.text,
-                background=theme.preview,
-                transparent=transparency,
-                scale=(self._squeeze_horizontal, self._squeeze_vertical),
-                crop=crop,
-            ),
-            duration_known=source.info.duration is not None or source.playback.end is not None,
+            replace(request, destination=output, transparent=transparency),
+            duration_known=duration is not None,
         )
 
     def save_text(self) -> None:

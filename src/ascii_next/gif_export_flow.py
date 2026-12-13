@@ -15,8 +15,9 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
-from .animation_export import GifExport, GifExportController
+from .animation_export import GifExport, GifExportController, GifExportProgress, GifExportResult
 from .i18n import tr
+from .media_labels import format_duration, format_size
 
 
 class GifExportFlow(QObject):
@@ -35,10 +36,15 @@ class GifExportFlow(QObject):
     def busy(self) -> bool:
         return self._controller.busy
 
-    def options(self) -> bool | None:
+    def options(self, size: tuple[int, int], duration: float | None) -> bool | None:
         dialog = QDialog(self._window)
         dialog.setWindowTitle(tr("Экспорт GIF"))
         layout = QVBoxLayout(dialog)
+        width, height = size
+        summary = tr("Размер кадра: {width} × {height} px", width=width, height=height)
+        if duration is not None:
+            summary += "\n" + tr("Длительность: {time}", time=format_duration(duration))
+        layout.addWidget(QLabel(summary))
         checkbox = QCheckBox(tr("Сохранить прозрачность"))
         checkbox.setToolTip(tr("Прозрачный фон и сохранение прозрачных областей исходника."))
         layout.addWidget(checkbox)
@@ -84,20 +90,35 @@ class GifExportFlow(QObject):
     def cancel(self) -> None:
         self._controller.cancel()
 
-    def _progress(self, value: int) -> None:
-        if self._dialog is not None and not self._dialog.wasCanceled():
-            self._dialog.setValue(value)
+    def _progress(self, progress: GifExportProgress) -> None:
+        dialog = self._dialog
+        if dialog is None or dialog.wasCanceled():
+            return
+        text = tr("Записано: {size}", size=format_size(progress.bytes_written))
+        if progress.estimated_bytes is not None:
+            text += "\n" + tr("Оценка размера: {size}", size=format_size(progress.estimated_bytes))
+        dialog.setLabelText(tr("Экспорт анимации…") + "\n" + text)
+        if progress.percent is not None:
+            if dialog.maximum() == 0:
+                dialog.setMaximum(100)
+            dialog.setValue(progress.percent)
 
-    def _finished(self, result: tuple[bool, str | None]) -> None:
-        cancelled, error = result
+    def _finished(self, result: GifExportResult) -> None:
         dialog, self._dialog = self._dialog, None
         if dialog is not None:
             dialog.hide()
             dialog.deleteLater()
         self.changed.emit()
-        if cancelled:
+        if result.cancelled:
             return
-        if error is not None:
-            QMessageBox.critical(self._window, tr("Ошибка экспорта"), error)
-        else:
-            self._window.statusBar().showMessage(tr("Сохранено: {path}", path=self._output), 5000)
+        if result.error is not None:
+            QMessageBox.critical(self._window, tr("Ошибка экспорта"), result.error)
+        elif result.byte_size is not None:
+            self._window.statusBar().showMessage(
+                tr(
+                    "Сохранено: {path} · {size}",
+                    path=self._output,
+                    size=format_size(result.byte_size),
+                ),
+                5000,
+            )

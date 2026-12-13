@@ -7,6 +7,7 @@ from os import replace
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from threading import Event
+from time import monotonic
 
 import numpy as np
 from PIL import GifImagePlugin, Image, ImageChops
@@ -45,6 +46,25 @@ class GifExport:
     transparent: bool
     scale: tuple[float, float] = (1, 1)
     crop: RelativeCrop | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class GifExportProgress:
+    percent: int | None
+    bytes_written: int
+    estimated_bytes: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class GifExportResult:
+    cancelled: bool
+    error: str | None
+    byte_size: int | None
+
+
+def gif_duration(playback: PlaybackSettings, source_duration: float | None) -> float | None:
+    end = playback.end if playback.end is not None else source_duration
+    return (end - playback.start) / playback.speed if end is not None else None
 
 
 def _working_frame(
@@ -88,7 +108,7 @@ def _export_frames(
         yield pending
 
 
-def _canvas_size(request: GifExport, size: tuple[int, int]) -> tuple[int, int]:
+def gif_canvas_size(request: GifExport, size: tuple[int, int]) -> tuple[int, int]:
     columns, rows = calculate_grid(size, request.render.columns, request.cell_aspect)
     metrics = QFontMetrics(request.font)
     width = max(metrics.horizontalAdvance(char) for char in request.render.charset) * columns
@@ -137,8 +157,8 @@ def _gif_frame(
 def export_gif(
     request: GifExport,
     cancelled: Callable[[], bool] | None = None,
-    progress: Callable[[int], None] | None = None,
-) -> None:
+    progress: Callable[[GifExportProgress], None] | None = None,
+) -> int:
     source_path = (
         request.source.path if isinstance(request.source, ClipboardFile) else request.source
     )
@@ -150,13 +170,11 @@ def export_gif(
     try:
         if isinstance(source, PlaybackControllable):
             source.set_playback(request.playback, restart=True)
-        end = request.playback.end if request.playback.end is not None else source.info.duration
-        length = (
-            (end - request.playback.start) / request.playback.speed if end is not None else None
-        )
+        length = gif_duration(request.playback, source.info.duration)
         palette = _palette(request)
         options = {"transparency": 0} if request.transparent else {}
-        elapsed, ticks, percent = 0.0, 0, 0
+        elapsed, ticks, frame_count = 0.0, 0, 0
+        last_report = float("-inf")
         with NamedTemporaryFile(
             dir=request.destination.parent, suffix=".gif", delete=False
         ) as file:
@@ -173,7 +191,7 @@ def export_gif(
                 first = canvas is None
                 if first:
                     work_size = image.size
-                    width, height = _canvas_size(request, work_size)
+                    width, height = gif_canvas_size(request, work_size)
                     if not (
                         0 < width < 65536
                         and 0 < height < 65536
@@ -195,6 +213,8 @@ def export_gif(
                         frame, info={"loop": 0, "optimize": False, **options}
                     )
                     file.writelines(blocks)
+                    header_bytes = file.tell()
+                frame_count += 1
                 ticks += delay
                 while delay:
                     piece = min(delay, 65535)
@@ -202,17 +222,26 @@ def export_gif(
                         GifImagePlugin.getdata(frame, duration=piece * 10, disposal=2, **options)
                     )
                     delay -= piece
-                if progress is not None and length is not None:
-                    updated = min(99, int(elapsed / length * 100))
-                    if updated > percent:
-                        progress(updated)
-                        percent = updated
+                now = monotonic()
+                if progress is not None and now - last_report >= 0.25:
+                    written = file.tell()
+                    percent = min(99, int(elapsed / length * 100)) if length else None
+                    estimate = None
+                    if length and elapsed > 0 and frame_count >= 3:
+                        estimated_frames = round(
+                            (written - header_bytes) * max(1, length / elapsed)
+                        )
+                        estimate = header_bytes + estimated_frames + 1
+                    progress(GifExportProgress(percent, written, estimate))
+                    last_report = now
             if canvas is None:
                 raise ValueError(tr("В файле нет кадров анимации."))
             file.write(b";")
+            byte_size = file.tell()
         if cancelled is not None and cancelled():
             raise RenderCancelled
         replace(temporary, request.destination)
+        return byte_size
     finally:
         try:
             source.close()
@@ -235,8 +264,9 @@ class GifExportTask(QRunnable):
     def run(self) -> None:
         error = None
         cancelled = False
+        byte_size = None
         try:
-            export_gif(
+            byte_size = export_gif(
                 self.request,
                 cancelled=self.cancel.is_set,
                 progress=lambda value: self.results.finished.emit((self.owner, value, None)),
@@ -247,11 +277,11 @@ class GifExportTask(QRunnable):
             cancelled = self.cancel.is_set()
             if not cancelled:
                 error = str(failure)
-        self.results.finished.emit((self.owner, None, (cancelled, error)))
+        self.results.finished.emit((self.owner, None, GifExportResult(cancelled, error, byte_size)))
 
 
 class GifExportController(QObject):
-    progress = Signal(int)
+    progress = Signal(object)
     finished = Signal(object)
 
     def __init__(self, parent: QObject) -> None:

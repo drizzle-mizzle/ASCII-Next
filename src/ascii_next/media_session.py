@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from contextlib import nullcontext, suppress
 from dataclasses import dataclass
 from importlib.resources import as_file
 from importlib.resources.abc import Traversable
@@ -20,6 +21,7 @@ class MediaLoad:
     error: str | None = None
     example: bool = False
     clipboard_file: ClipboardFile | None = None
+    byte_size: int | None = None
 
 
 class LoadTask(QRunnable):
@@ -57,20 +59,22 @@ class LoadTask(QRunnable):
     def run(self) -> None:
         content = None
         error_text = None
+        byte_size = None
         clipboard_file = self.path if isinstance(self.path, ClipboardFile) else None
         path = clipboard_file.path if clipboard_file is not None else Path(self.path.name)
         try:
-            if clipboard_file is not None:
-                content = load_media(clipboard_file, cancelled=self._cancelled.is_set)
-            else:
-                with as_file(self.path) as path:
-                    content = load_media(path, cancelled=self._cancelled.is_set)
+            with nullcontext(clipboard_file.path) if clipboard_file else as_file(self.path) as path:
+                with suppress(OSError):
+                    byte_size = path.stat().st_size
+                content = load_media(clipboard_file or path, cancelled=self._cancelled.is_set)
         except Exception as error:
             error_text = str(error)
         with self._lock:
             cancelled = self._cancelled.is_set()
             if not cancelled:
-                self._result = MediaLoad(path, content, error_text, self.example, clipboard_file)
+                self._result = MediaLoad(
+                    path, content, error_text, self.example, clipboard_file, byte_size
+                )
         if cancelled and content is not None:
             content.close()
         self._results.finished.emit((self._owner, self.generation))
