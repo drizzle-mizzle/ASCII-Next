@@ -23,7 +23,7 @@ def main() -> int:
     application = QApplication(sys.argv)
     application.setOrganizationName("ASCII-Next")
     application.setApplicationName("ASCII-Next")
-    application.setApplicationDisplayName("ASCII Next – Advanced ASCII Art Generator")
+    application.setApplicationDisplayName("ASCII Next")
     application.setWindowIcon(application_icon())
 
     from .main_window import MainWindow

@@ -136,7 +136,7 @@ def test_media_open_coalesces_replacements_and_releases_late_source(
     old = Source()
     paths = []
 
-    def open_media(path):
+    def open_media(path, *, cancelled):
         paths.append(path.name)
         if path.name == "old.mp4":
             entered.set()
@@ -144,7 +144,7 @@ def test_media_open_coalesces_replacements_and_releases_late_source(
             return old
         return Source()
 
-    monkeypatch.setattr(media_session, "open_animation", open_media)
+    monkeypatch.setattr(media_session, "load_media", open_media)
     controller = MediaSessionController()
     results = []
     controller.loaded.connect(results.append)

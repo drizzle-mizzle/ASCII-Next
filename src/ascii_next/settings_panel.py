@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from typing import NamedTuple
 
 from PySide6.QtCore import QSignalBlocker, QSize, Qt, Signal
 from PySide6.QtGui import QFont, QFontDatabase, QFontInfo, QFontMetrics
@@ -23,7 +24,7 @@ from PySide6.QtWidgets import (
 )
 
 from .charsets import CHARSET_PRESETS, charset_preset_key
-from .controls import ScrollWheelGuard, SliderField
+from .controls import ScrollWheelGuard, SliderField, enable_combo_hover
 from .editor_settings import EditorSettings
 from .fonts import FONT_PRESETS, matching_font_preset, normalize_font_preset, resolve_font
 from .i18n import tr
@@ -32,6 +33,15 @@ from .models import Algorithm, DitherMethod, RenderSettings, Resampling
 from .preset_store import PresetStore
 from .presets import RENDER_PRESETS
 from .setting_specs import DEFAULT_FONT_PRESET, FONT_SIZE, POSTERIZE_LEVELS
+
+_TRANSLATION_ROLE = Qt.ItemDataRole.UserRole + 1
+
+
+class FieldBinding(NamedTuple):
+    widget: QWidget
+    reset_button: QToolButton | None
+    label: QLabel | None
+    title: str
 
 
 class SettingsPanel(QWidget):
@@ -47,7 +57,7 @@ class SettingsPanel(QWidget):
         self._ascii_font = QFont()
         self.groups: dict[str, QGroupBox] = {}
         self.forms: dict[str, QFormLayout] = {}
-        self._fields: dict[str, tuple[QWidget, QToolButton, QLabel | None, str]] = {}
+        self._fields: dict[str, FieldBinding] = {}
         self._wheel_guard = ScrollWheelGuard(self)
         self._build_interface()
         self._defaults = EditorSettings(
@@ -102,7 +112,7 @@ class SettingsPanel(QWidget):
         )
 
         self._group(layout, "format")
-        self.columns_field = self._slider("format", "columns", "Ширина, симв.")
+        self.columns_field = self._slider("format", "columns", "Столбцы")
         self.font_preset_combo = self._add(
             "format",
             "font_preset",
@@ -115,6 +125,7 @@ class SettingsPanel(QWidget):
             ),
         )
         font_combo = QFontComboBox()
+        enable_combo_hover(font_combo)
         font_combo.setFontFilters(QFontComboBox.FontFilter.AllFonts)
         font_combo.setSizeAdjustPolicy(
             QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
@@ -203,17 +214,23 @@ class SettingsPanel(QWidget):
     @staticmethod
     def _combo(options: dict | None = None) -> QComboBox:
         combo = QComboBox()
+        enable_combo_hover(combo)
         combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         combo.setMinimumContentsLength(7)
         for key, title in (options or {}).items():
             combo.addItem(title, key)
-            combo.setItemData(combo.count() - 1, title, Qt.ItemDataRole.UserRole + 1)
+            combo.setItemData(combo.count() - 1, title, _TRANSLATION_ROLE)
         return combo
 
     def _slider(self, group: str, key: str, title: str) -> SliderField:
         return self._add(group, key, title, SliderField.for_setting(key))
 
     def _add(self, group: str, key: str, title: str, widget: QWidget) -> QWidget:
+        if isinstance(widget, QCheckBox):
+            self.forms[group].addRow(widget)
+            self._fields[key] = FieldBinding(widget, None, None, title)
+            widget.toggled.connect(lambda: self._field_changed(key))
+            return widget
         row = QWidget()
         layout = QHBoxLayout(row)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -226,34 +243,30 @@ class SettingsPanel(QWidget):
         button.clicked.connect(lambda: self._reset_field(key))
         layout.addWidget(widget, 1)
         layout.addWidget(button)
-        label = None
-        if isinstance(widget, QCheckBox):
-            signal = widget.toggled
-            self.forms[group].addRow(row)
+        label = QLabel(title)
+        label.setWordWrap(True)
+        label.setBuddy(widget.spin_box if isinstance(widget, SliderField) else widget)
+        self.forms[group].addRow(label, row)
+        if isinstance(widget, QFontComboBox):
+            signal = widget.currentFontChanged
+        elif isinstance(widget, QComboBox):
+            signal = widget.currentIndexChanged
+        elif isinstance(widget, QLineEdit):
+            signal = widget.textChanged
         else:
-            label = QLabel(title)
-            label.setWordWrap(True)
-            label.setBuddy(widget.spin_box if isinstance(widget, SliderField) else widget)
-            self.forms[group].addRow(label, row)
-            if isinstance(widget, QFontComboBox):
-                signal = widget.currentFontChanged
-            elif isinstance(widget, QComboBox):
-                signal = widget.currentIndexChanged
-            elif isinstance(widget, QLineEdit):
-                signal = widget.textChanged
-            else:
-                signal = widget.valueChanged
-        self._fields[key] = widget, button, label, title
+            signal = widget.valueChanged
+        self._fields[key] = FieldBinding(widget, button, label, title)
         signal.connect(lambda *args: self._field_changed(key))
         return widget
 
     def apply_theme(self) -> None:
         icon = reset_icon()
-        for _, button, _, _ in self._fields.values():
-            button.setIcon(icon)
+        for field in self._fields.values():
+            if field.reset_button is not None:
+                field.reset_button.setIcon(icon)
 
     def _value(self, key: str):
-        widget = self._fields[key][0]
+        widget = self._fields[key].widget
         if isinstance(widget, QFontComboBox):
             return widget.currentFont().family()
         if isinstance(widget, QComboBox):
@@ -267,7 +280,7 @@ class SettingsPanel(QWidget):
         return widget.value()
 
     def _set_value(self, key: str, value) -> None:
-        widget = self._fields[key][0]
+        widget = self._fields[key].widget
         if isinstance(widget, QFontComboBox):
             widget.setCurrentFont(QFont(value))
         elif isinstance(widget, QComboBox):
@@ -331,6 +344,9 @@ class SettingsPanel(QWidget):
     def _update_reset_buttons(self) -> None:
         base = self._base_values()
         for key, (widget, button, label, title) in self._fields.items():
+            if button is None:
+                widget.setText(tr(title))
+                continue
             value = base[key]
             name = self._field_title(key, title)
             reset = tr("Сбросить: {setting}", setting=name)
@@ -340,8 +356,6 @@ class SettingsPanel(QWidget):
             button.setEnabled(self._value(key) != value)
             if label is not None:
                 label.setText(tr(title))
-            elif isinstance(widget, QCheckBox):
-                widget.setText(tr(title))
 
     def _field_title(self, key: str, title: str) -> str:
         if key == "edge_strength":
@@ -499,18 +513,18 @@ class SettingsPanel(QWidget):
         }
         for key, group in self.groups.items():
             group.setTitle(titles[key])
-        self.reset_button.setText(tr("Сбросить параметры рендера"))
+        self.reset_button.setText(tr("Сбросить всё"))
+        self.reset_button.setToolTip(tr("Вернуть настройки левой панели к значениям по умолчанию."))
         self.preset_combo.setAccessibleName(tr("Пресет"))
         self.save_preset_button.setText(tr("Сохранить как…"))
         self.delete_preset_button.setText(tr("Удалить…"))
         self._refresh_preset_choices()
-        for widget, _, _, _ in self._fields.values():
+        for field in self._fields.values():
+            widget = field.widget
             if isinstance(widget, QComboBox) and not isinstance(widget, QFontComboBox):
                 with QSignalBlocker(widget):
                     for index in range(widget.count()):
-                        widget.setItemText(
-                            index, tr(widget.itemData(index, Qt.ItemDataRole.UserRole + 1))
-                        )
+                        widget.setItemText(index, tr(widget.itemData(index, _TRANSLATION_ROLE)))
         for key, (widget, _, _, title) in self._fields.items():
             name = self._field_title(key, title)
             widget.setAccessibleName(name)
@@ -582,13 +596,7 @@ class SettingsPanel(QWidget):
         self._controls_updated()
 
     def reset_settings(self) -> None:
-        self._loading_controls = True
-        try:
-            self._apply_render(self._defaults.render)
-            self._set_value("charset_preset", self._defaults.charset_preset)
-        finally:
-            self._loading_controls = False
-        self._controls_updated()
+        self.apply_editor_settings(self._defaults, "universal")
 
     def _apply_font(self, family: str, preset_key: str | None, size: int) -> None:
         key = normalize_font_preset(preset_key)

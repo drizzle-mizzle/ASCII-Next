@@ -31,7 +31,7 @@ RENDER_NUMERIC = {
     "columns": NumericSetting(120, 1, 1000, 5, 0),
     "brightness": NumericSetting(0.0, -1.0, 1.0, 0.05),
     "contrast": NumericSetting(1.1, 0.05, 5.0, 0.05),
-    "gamma": NumericSetting(1.0, 0.1, 5.0, 0.05),
+    "gamma": NumericSetting(0.85, 0.1, 5.0, 0.05),
     "smoothing": NumericSetting(0.0, 0.0, 1.0, 0.05),
     "local_contrast": NumericSetting(0.0, 0.0, 1.0, 0.05),
     "sharpness": NumericSetting(0.2, 0.0, 3.0, 0.05),
@@ -41,6 +41,6 @@ RENDER_NUMERIC = {
     "edge_threshold": NumericSetting(0.12, 0.001, 1.0, 0.01, 3),
 }
 POSTERIZE_LEVELS = (0, *range(2, 17))
-FONT_SIZE = NumericSetting(11, 6, 32, 1, 0, " pt")
+FONT_SIZE = NumericSetting(9, 6, 32, 1, 0, " pt")
 DEFAULT_FONT_PRESET = "monospace"
 DEFAULT_GRID_VISIBLE = True

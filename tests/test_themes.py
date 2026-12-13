@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 import pytest
-from PySide6.QtCore import QSettings
-from PySide6.QtGui import QColor, QFont, QImage, QPalette
-from PySide6.QtWidgets import QDialog
+from PySide6.QtCore import QEvent, QPointF, QSettings, Qt
+from PySide6.QtGui import QColor, QFont, QImage, QMouseEvent, QPalette
+from PySide6.QtWidgets import QApplication, QDialog
 from tests.support import configure_test_settings, wait_for_result
 
 import ascii_next.main_window as main_window_module
@@ -36,11 +36,11 @@ def test_theme_applies_to_preview_popup_icons_and_export(app, tmp_path, key, lan
         assert window.settings_panel.settings() == before
         assert window.ascii_view.document().defaultFont() == font_before
         assert window.ascii_view.toPlainText() == art.text
-        assert window.fit_button.text() in {"Fit to view", "По размеру области"}
+        assert window.fit_button.text() in {"Fit to view", "Вписать"}
         if key != "moonlit_dark":
             assert window.crop_button.icon().cacheKey() != icon
         if key == "ascii":
-            assert "check-checked-False.png" in app.styleSheet()
+            assert "check-checked.png" in app.styleSheet()
             assert "slider-False.png" in app.styleSheet()
         window.squeeze_button.click()
         assert window.squeeze_popup.isVisible()
@@ -70,8 +70,11 @@ def test_settings_theme_accept_cancel_and_restart(app, tmp_path, monkeypatch) ->
     window = MainWindow()
     try:
         real_dialog = AppSettingsDialog(window, "ru", False, "moonlit_dark")
+        ascii_index = real_dialog.theme_combo.findData("ascii")
+        assert real_dialog.theme_combo.itemText(ascii_index) == "ASCII"
         real_dialog.language_combo.setCurrentIndex(real_dialog.language_combo.findData("en"))
         assert real_dialog.theme_combo.itemText(0) == "Moonlit Dark"
+        assert real_dialog.theme_combo.itemText(ascii_index) == "ASCII"
         outcomes = iter((QDialog.DialogCode.Rejected, QDialog.DialogCode.Accepted))
 
         def exec_dialog(dialog):
@@ -92,6 +95,36 @@ def test_settings_theme_accept_cancel_and_restart(app, tmp_path, monkeypatch) ->
         assert not restored._remember_settings
     finally:
         restored.close()
+        app.processEvents()
+
+
+def test_hover_highlights_a_theme_without_selecting_it(app, tmp_path) -> None:
+    configure_test_settings(tmp_path)
+    window = MainWindow()
+    dialog = AppSettingsDialog(window, "ru", True, "moonlit_dark")
+    try:
+        dialog.show()
+        combo = dialog.theme_combo
+        combo.showPopup()
+        app.processEvents()
+        view = combo.view()
+        index = view.model().index(1, 0)
+        position = view.visualRect(index).center()
+        hover = QMouseEvent(
+            QEvent.Type.MouseMove,
+            QPointF(position),
+            QPointF(view.viewport().mapToGlobal(position)),
+            Qt.MouseButton.NoButton,
+            Qt.MouseButton.NoButton,
+            Qt.KeyboardModifier.NoModifier,
+        )
+        QApplication.sendEvent(view.viewport(), hover)
+        assert view.currentIndex() == index
+        assert combo.currentData() == "moonlit_dark"
+    finally:
+        dialog.theme_combo.hidePopup()
+        dialog.close()
+        window.close()
         app.processEvents()
 
 

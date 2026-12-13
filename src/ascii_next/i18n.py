@@ -2,8 +2,6 @@ from __future__ import annotations
 
 from typing import Any
 
-from PySide6.QtCore import QLocale
-
 _LANGUAGE = "en"
 
 _ENGLISH: dict[str, str] = {
@@ -12,8 +10,8 @@ _ENGLISH: dict[str, str] = {
     "Пейзаж с луной — ASCII Next": "Moonlit landscape — ASCII Next",
     "Откройте или перетащите своё изображение или видео": "Open or drop your own image or video",
     "Открыть…": "Open…",
-    "Экспорт кадра в TXT": "Export frame as TXT",
-    "Экспорт кадра в PNG": "Export frame as PNG",
+    "Сохранить кадр как TXT…": "Save frame as TXT…",
+    "Сохранить кадр как PNG…": "Save frame as PNG…",
     "Копировать ASCII": "Copy ASCII",
     "Основные действия": "Main actions",
     "Настройки": "Settings",
@@ -24,13 +22,13 @@ _ENGLISH: dict[str, str] = {
     "Пауза": "Pause",
     "Продолжить": "Resume",
     "Приостановить или продолжить живой предпросмотр": "Pause or resume the live preview",
-    "Предпросмотр фильтров": "Filter preview",
-    "Показывать яркость после фильтров поверх оригинала. Снимите галочку для сравнения с исходником. ASCII дополнительно рассчитывается на символьной сетке.": "Show filtered luminance over the source. Uncheck to compare with the original. ASCII is also calculated on the character grid.",
+    "Показать результат фильтров": "Show filtered image",
+    "Показывает яркость после фильтров поверх исходного изображения.": "Show filtered luminance over the source image.",
     "Кадрировать: перетащите рамку или её края": "Crop: drag the frame or its edges",
     "Кадрировать изображение": "Crop image",
     "Масштаб по ширине и высоте": "Horizontal and vertical scaling",
-    "По размеру области": "Fit to view",
-    "Живой ASCII": "Live ASCII",
+    "Вписать": "Fit to view",
+    "Предпросмотр ASCII": "ASCII preview",
     "Ожидание медиа": "Waiting for media",
     "Здесь появится ASCII-изображение": "ASCII output will appear here",
     "Перетащите рамку, её края или нарисуйте новую область": "Drag the frame or its edges, or draw a new area",
@@ -84,8 +82,9 @@ _ENGLISH: dict[str, str] = {
     "Скорость": "Speed",
     "Начало": "Start",
     "Конец": "End",
+    "Начало фрагмента": "Segment start",
+    "Конец фрагмента": "Segment end",
     "Воспроизведение": "Playback",
-    "Сбросить к универсальному режиму": "Reset to Universal mode",
     "Режим": "Mode",
     "Пользовательский": "Custom",
     "Предустановка": "Preset",
@@ -100,7 +99,6 @@ _ENGLISH: dict[str, str] = {
     "Area — усреднение": "Area — averaging",
     "Lanczos — гладкий": "Lanczos — smooth",
     "Nearest — пиксели": "Nearest — pixels",
-    "Семплинг": "Resampling",
     "Символы и шрифт": "Characters and font",
     "Пресет шрифта": "Font preset",
     "Можно выбрать любой установленный шрифт": "Choose any installed font",
@@ -124,7 +122,6 @@ _ENGLISH: dict[str, str] = {
     "Сглаживание": "Smoothing",
     "CLAHE: локально повышает контраст и проявляет детали в тенях": "CLAHE: locally increases contrast and reveals shadow detail",
     "Лок. контраст": "Local contrast",
-    "Детализация": "Sharpness",
     "Выкл": "Off",
     "Число уровней яркости: меньше уровней — проще формы и ровнее заливки": "Number of luminance levels: fewer levels mean simpler shapes and flatter fills",
     "Постеризация": "Posterization",
@@ -162,7 +159,7 @@ _ENGLISH: dict[str, str] = {
     "ОК": "OK",
     "Отмена": "Cancel",
     "Версия": "Version",
-    "Продвинутый редактор изображений и видео с живым ASCII‑превью и гибкой обработкой.": "An advanced image and video editor with live ASCII preview and flexible processing.",
+    "Генератор ASCII-арта из изображений и видео со встроенными инструментами обработки и живым предпросмотром.": "An ASCII art generator for images and video with built-in processing tools and live preview.",
     " · кроп {width} × {height} px": " · crop {width} × {height} px",
     " · превью {width} × {height} px": " · preview {width} × {height} px",
     " · масштаб {width} × {height} px": " · scaled {width} × {height} px",
@@ -217,12 +214,13 @@ _ENGLISH: dict[str, str] = {
     "Пресеты": "Presets",
     "Удалить пресет": "Delete preset",
     "Удалить пресет «{name}»?": "Delete the preset “{name}”?",
-    "Сбросить параметры рендера": "Reset render settings",
+    "Сбросить всё": "Reset all",
+    "Вернуть настройки левой панели к значениям по умолчанию.": "Restore all settings in the left panel to their defaults.",
     "Сохранить как…": "Save as…",
     "Удалить…": "Delete…",
     "Пресет": "Preset",
     "Метод масштабирования": "Resampling method",
-    "Ширина, симв.": "Columns",
+    "Столбцы": "Columns",
     "Размер шрифта": "Font size",
     "Пользовательский набор": "Custom characters",
     "Локальный контраст": "Local contrast",
@@ -235,20 +233,38 @@ _ENGLISH: dict[str, str] = {
     "Тема": "Theme",
     "Лунная ночь": "Moonlit Dark",
     "Лунный день": "Moonlit Light",
-    "ASCII — монохром": "ASCII Monochrome",
     "Размер PNG выходит за допустимые пределы. Измените ширину ASCII.": "The PNG dimensions exceed the allowed limits. Adjust the ASCII width.",
     "Qt не смог создать изображение PNG.": "Qt could not allocate the PNG image.",
     "Qt не смог сохранить PNG-файл.": "Qt could not save the PNG file.",
     "Не удалось записать файл TXT.": "Could not write the TXT file.",
+    "Анимация": "Animation",
+    "В файле нет кадров анимации.": "The file contains no animation frames.",
+    "Не удалось декодировать кадр {index}: {error}": "Could not decode frame {index}: {error}",
+    "Граница фрагмента с шагом 0,01 с. Выбор кадра зависит от времени исходных кадров.": "Trim boundary in 0.01-second steps. The selected frame depends on the source frame timing.",
+    "Предельная частота кадров при воспроизведении и экспорте.": "Maximum frame rate for preview and export.",
+    "Вставить из буфера обмена": "Paste from clipboard",
+    "Буфер обмена": "Clipboard",
+    "Медиа из буфера обмена": "Media from the clipboard",
+    "В буфере обмена нет изображения или файла.": "There is no image or file on the clipboard.",
+    "Не удалось вставить медиа": "Could not paste media",
+    "Не удалось открыть изображение из буфера обмена.": "Could not open the image from the clipboard.",
+    "Изображение из буфера обмена слишком велико.": "The clipboard image is too large.",
+    "Экспорт GIF": "Export GIF",
+    "Сохранить GIF…": "Save GIF…",
+    "Укажите имя файла с расширением .png.": "Use a filename ending in .png.",
+    "Сохранить прозрачность": "Preserve transparency",
+    "Прозрачный фон и сохранение прозрачных областей исходника.": "Use a transparent background and preserve transparent areas of the source.",
+    "GIF поддерживает полную прозрачность. Полупрозрачные пиксели округляются.": "GIF supports fully transparent pixels. Partial opacity is rounded.",
+    "Анимация GIF (*.gif)": "GIF animation (*.gif)",
+    "Экспорт анимации…": "Exporting animation…",
+    "Выберите другое имя для экспортируемого GIF.": "Choose a different filename for the exported GIF.",
+    "Размер GIF слишком велик. Уменьшите число столбцов или размер шрифта.": "The GIF is too large. Reduce the column count or font size.",
+    "Не удалось создать кадр GIF.": "Could not allocate a GIF frame.",
 }
 
 
 def normalize_language(language: str | None) -> str:
     return "ru" if language and language.lower().startswith("ru") else "en"
-
-
-def detect_system_language() -> str:
-    return "ru" if QLocale.system().language() == QLocale.Language.Russian else "en"
 
 
 def set_language(language: str) -> str:

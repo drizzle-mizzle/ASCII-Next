@@ -16,14 +16,13 @@ from ascii_next.themes import ThemeManager
 ROOT = Path(__file__).resolve().parents[1]
 ARTIFACTS = ROOT / "artifacts"
 IMAGES = ROOT / "docs" / "images"
-DEMO_COLUMNS = 120
 
 
 def wait_for_result(application: QApplication, window: MainWindow) -> None:
     deadline = time.monotonic() + 15
     while time.monotonic() < deadline:
         application.processEvents()
-        if window._result is not None and window._result.art.columns == DEMO_COLUMNS:
+        if window._result is not None:
             return
         time.sleep(0.01)
     raise RuntimeError("Timed out while waiting for ASCII preview")
@@ -58,12 +57,6 @@ def main() -> None:
     window = MainWindow()
     window.resize(1440, 960)
     window.show()
-    panel = window.settings_panel
-    panel.font_size.setValue(9)
-    panel.charset_preset_combo.setCurrentIndex(
-        panel.charset_preset_combo.findData("ascii_detailed")
-    )
-    panel.gamma_field.spin_box.setValue(0.85)
     window.processed_checkbox.setChecked(False)
     wait_for_result(application, window)
     assert QFontInfo(window.ascii_view.font()).fixedPitch()
@@ -72,7 +65,9 @@ def main() -> None:
     window.ascii_zoom.slider.setValue(88)
     window.ascii_view.verticalScrollBar().setValue(0)
     capture(application, window, args.output / "ascii-next-interface.jpg")
-    export_png(window._result.art, window.ascii_view.font(), args.output / "example-ascii.png")
+    export_png(
+        window._result.art, window.settings_panel.ascii_font(), args.output / "example-ascii.png"
+    )
 
     manager = ThemeManager.for_app()
     manager.apply("moonlit_light")

@@ -75,6 +75,7 @@ class AnimationPlayer(QObject):
         self._presentation: Callable[[], None] | None = None
         self._awaiting_render = False
         self._playing = False
+        self._step_pending = False
         self._closed = False
         self._interval = MIN_FRAME_INTERVAL
         self._deadline: float | None = None
@@ -110,6 +111,7 @@ class AnimationPlayer(QObject):
             self.cancel_presentation()
             self._awaiting_render = False
             self._deadline = None
+            self._step_pending = not self._playing
             self._decode()
 
     def _set_playing(self, playing: bool) -> None:
@@ -143,6 +145,7 @@ class AnimationPlayer(QObject):
 
     def stop(self) -> None:
         self._generation += 1
+        self._step_pending = False
         self.cancel_presentation()
         self.pause()
         self._awaiting_render = False
@@ -154,7 +157,12 @@ class AnimationPlayer(QObject):
                 source.close()
 
     def _decode(self) -> None:
-        if self._source is None or not self._playing or self._active or self._awaiting_render:
+        if (
+            self._source is None
+            or not (self._playing or self._step_pending)
+            or self._active
+            or self._awaiting_render
+        ):
             return
         task = DecodeTask(self._source, self._generation, self._owner, self._results)
         self._active = task
@@ -169,9 +177,10 @@ class AnimationPlayer(QObject):
         self._active = None
         if self._closed:
             return
-        if generation != self._generation or not self._playing:
+        if generation != self._generation or not (self._playing or self._step_pending):
             self._decode()
             return
+        self._step_pending = False
         if error is not None:
             self.pause()
             self.error.emit(error)
@@ -195,7 +204,7 @@ class AnimationPlayer(QObject):
             return
         started = self._clock()
         if self._playing and self._deadline is not None and self._deadline > started:
-            self._timer.start(math.ceil((self._deadline - started) * 1000))
+            self._timer.start(min(2**31 - 1, math.ceil((self._deadline - started) * 1000)))
             return
         present, self._presentation = self._presentation, None
         previous = self._last_presented
@@ -217,6 +226,7 @@ class AnimationPlayer(QObject):
     def abandon_frame(self) -> None:
         self.cancel_presentation()
         self._awaiting_render = False
+        self._step_pending = False
 
     def shutdown(self) -> None:
         self._closed = True

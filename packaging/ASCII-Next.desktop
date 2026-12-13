@@ -1,6 +1,7 @@
 [Desktop Entry]
 Name=ASCII Next
-Comment=Convert images to ASCII art
+Comment=Generate ASCII art from images and video
+Comment[ru]=Генерация ASCII-арта из изображений и видео
 Exec=ASCII-Next
 Icon=ascii-next
 Terminal=false

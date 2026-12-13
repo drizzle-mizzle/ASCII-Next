@@ -11,6 +11,8 @@ from PySide6.QtGui import QAction
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
+    QDialogButtonBox,
+    QFileDialog,
     QGroupBox,
     QLabel,
     QPushButton,
@@ -20,6 +22,7 @@ from tests.support import configure_test_settings, wait_for_result
 
 import ascii_next.i18n as i18n
 import ascii_next.main_window as main_window_module
+import ascii_next.qt_locale as qt_locale
 from ascii_next.i18n import current_language, set_language
 from ascii_next.main_window import MainWindow
 from ascii_next.settings_store import SettingsStore
@@ -37,11 +40,11 @@ from ascii_next.settings_store import SettingsStore
 )
 def test_system_language_mapping(monkeypatch, system_language, expected) -> None:
     monkeypatch.setattr(
-        i18n.QLocale,
+        qt_locale.QLocale,
         "system",
         lambda: SimpleNamespace(language=lambda: system_language),
     )
-    assert i18n.detect_system_language() == expected
+    assert qt_locale.detect_system_language() == expected
 
 
 def test_all_literal_translation_keys_have_english() -> None:
@@ -61,6 +64,20 @@ def test_all_literal_translation_keys_have_english() -> None:
     assert not keys - set(i18n._ENGLISH), (
         f"Missing translations: {sorted(keys - set(i18n._ENGLISH))}"
     )
+
+
+def test_qt_file_dialog_uses_the_selected_language(app) -> None:
+    try:
+        for language, expected in (("ru", "Сохранить"), ("en", "Save")):
+            qt_locale.localize_qt(language)
+            dialog = QFileDialog()
+            dialog.setOption(QFileDialog.Option.DontUseNativeDialog)
+            dialog.setAcceptMode(QFileDialog.AcceptMode.AcceptSave)
+            buttons = dialog.findChild(QDialogButtonBox)
+            assert expected in {button.text().replace("&", "") for button in buttons.buttons()}
+            dialog.close()
+    finally:
+        qt_locale.localize_qt("ru")
 
 
 def test_window_retranslates_controls_and_preserves_values(app, tmp_path) -> None:
@@ -129,7 +146,7 @@ def test_settings_dialog_switches_language_and_disables_persistence(
     restored = MainWindow()
     try:
         assert restored.settings_panel.columns_field.value() == 120
-        assert restored.settings_panel.font_size_value == 11
+        assert restored.settings_panel.font_size_value == 9
         assert restored.open_action.text() == "Open…"
         assert not restored._remember_settings
     finally:
@@ -148,7 +165,7 @@ def test_about_describes_advanced_editor(app, tmp_path, monkeypatch) -> None:
     )
     set_language("en")
     window.show_about()
-    assert "advanced image and video editor" in captured[-1]
+    assert "ASCII art generator for images and video" in captured[-1]
     window.close()
     app.processEvents()
 
@@ -160,5 +177,4 @@ def test_disabled_persistence_ignores_saved_geometry(tmp_path) -> None:
     store = SettingsStore()
     assert store.load_geometry() == {}
     preferences = store.load_preferences()
-    assert preferences.render_settings is None
-    assert preferences.font_size == 11
+    assert preferences.editor is None

@@ -24,6 +24,12 @@ def test_png_export_creates_readable_image(app, tmp_path) -> None:
     assert image.height() > 2
 
 
+def test_png_encoding_is_explicit(app, tmp_path) -> None:
+    path = tmp_path / "result.jpg"
+    export_png(AsciiArt(" .#", 3, 1), QFont("monospace", 12), path)
+    assert path.read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
+
+
 def test_png_export_fits_the_widest_proportional_text_line(app, tmp_path, font_families) -> None:
     from PySide6.QtGui import QFontMetrics
 

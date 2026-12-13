@@ -42,14 +42,14 @@ class TrimTime(QDoubleSpinBox):
         return state, text, position
 
 
-class VideoControls(QWidget):
-    """Compact playback header for video sources, with centisecond trimming."""
+class PlaybackControls(QWidget):
+    """Playback controls shared by animated images and video."""
 
     playbackEdited = Signal(object, bool)
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        self._duration = 0.0
+        self._duration: float | None = None
         self._updating = False
         layout = QHBoxLayout(self)
         layout.setContentsMargins(4, 0, 4, 2)
@@ -58,7 +58,6 @@ class VideoControls(QWidget):
         self.fps_spin = QSpinBox()
         self.fps_spin.setRange(1, MAX_ANIMATION_FPS)
         self.fps_spin.setValue(15)
-        self.fps_spin.setToolTip("FPS")
         layout.addWidget(QLabel("FPS"))
         layout.addWidget(self.fps_spin)
 
@@ -97,33 +96,34 @@ class VideoControls(QWidget):
         return spin
 
     def retranslate(self) -> None:
+        self.fps_spin.setToolTip(tr("Предельная частота кадров при воспроизведении и экспорте."))
         self.speed_label.setText(tr("Скорость"))
         self.start_label.setText(tr("Начало"))
         self.end_label.setText(tr("Конец"))
         self.speed_spin.setAccessibleName(tr("Скорость"))
-        self.start_spin.setAccessibleName(tr("Начало"))
-        self.end_spin.setAccessibleName(tr("Конец"))
+        self.start_spin.setAccessibleName(tr("Начало фрагмента"))
+        self.end_spin.setAccessibleName(tr("Конец фрагмента"))
         self._translate_trim()
 
     def _translate_trim(self) -> None:
         for spin in (self.start_spin, self.end_spin):
             spin.setSuffix("" if spin.timecode else tr(" с"))
-            spin.setToolTip(
-                tr("Граница фрагмента с шагом 0,01 с. Выбор кадра зависит от частоты видео.")
-            )
 
-    def configure(self, duration: float, source_fps: float) -> None:
+    def configure(self, duration: float | None, source_fps: float, speed: float = 1.0) -> None:
         self._updating = True
         try:
             self._duration = duration
-            self.start_spin.timecode = self.end_spin.timecode = duration >= 3600
+            limit = duration or 0
+            self.start_spin.timecode = self.end_spin.timecode = limit >= 3600
             self._translate_trim()
             self.fps_spin.setValue(max(1, min(MAX_ANIMATION_FPS, round(source_fps))))
-            self.speed_spin.setValue(1.0)
-            self.start_spin.setRange(0.0, max(0.0, duration - 0.01))
-            self.end_spin.setRange(min(0.01, duration), duration)
+            self.speed_spin.setValue(speed)
+            self.start_spin.setEnabled(limit > 0.01)
+            self.end_spin.setEnabled(limit > 0.01)
+            self.start_spin.setRange(0.0, max(0.0, limit - 0.01))
+            self.end_spin.setRange(min(0.01, limit), limit)
             self.start_spin.setValue(0.0)
-            self.end_spin.setValue(round(duration, 2))
+            self.end_spin.setValue(round(limit, 2))
         finally:
             self._updating = False
 
@@ -133,7 +133,9 @@ class VideoControls(QWidget):
             output_fps=self.fps_spin.value(),
             speed=self.speed_spin.value(),
             start=self.start_spin.value(),
-            end=self._duration if end == self.end_spin.maximum() else end,
+            end=self._duration
+            if not self.end_spin.isEnabled() or end == self.end_spin.maximum()
+            else end,
         )
 
     def _playback_changed(self) -> None:
@@ -141,7 +143,7 @@ class VideoControls(QWidget):
             self.playbackEdited.emit(self.settings(), False)
 
     def _segment_changed(self) -> None:
-        if self._updating:
+        if self._updating or self._duration is None:
             return
         start = self.start_spin.value()
         end = self.end_spin.value()

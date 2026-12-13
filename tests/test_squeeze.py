@@ -41,7 +41,7 @@ def test_squeeze_popup_sliders_crop_and_reset(app, tmp_path) -> None:
         assert window._squeeze_vertical == 1.0
         assert window.squeeze_popup.x_slider.value() == 100
         assert window.squeeze_popup.y_slider.value() == 100
-        assert window._display_image.size == (200, 100)
+        assert window._scaled_frame.size == (200, 100)
         assert window._render_source().size == (100, 100)
         assert window.image_view.crop_enabled
         assert window.original_size_label.text() == "200 × 100 px · кроп 100 × 100 px"

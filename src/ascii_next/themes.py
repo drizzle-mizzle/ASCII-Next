@@ -3,13 +3,14 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from PySide6.QtCore import QObject, Qt, QTemporaryDir, Signal
-from PySide6.QtGui import QColor, QFont, QFontDatabase, QPainter, QPalette, QPixmap
+from PySide6.QtCore import QObject, QPointF, Qt, QTemporaryDir, Signal
+from PySide6.QtGui import QColor, QFont, QFontDatabase, QPainter, QPalette, QPen, QPixmap, QPolygonF
 from PySide6.QtWidgets import QApplication
 
 from .i18n import tr
 
 DEFAULT_THEME = "moonlit_dark"
+MOON_ACCENT = "#F4BE67"
 
 
 @dataclass(frozen=True, slots=True)
@@ -19,7 +20,9 @@ class Theme:
     elevated: str
     preview: str
     border: str
+    splitter: str
     accent: str
+    accent_hover: str
     accent_text: str
     selected: str
     text: str
@@ -37,28 +40,30 @@ class Theme:
 THEME_NAMES = {
     DEFAULT_THEME: "Лунная ночь",
     "moonlit_light": "Лунный день",
-    "ascii": "ASCII — монохром",
+    "ascii": "ASCII",
 }
 
 THEMES = {
     DEFAULT_THEME: Theme(
-        window="#16222B",
-        panel="#1F2B3A",
-        elevated="#2A354B",
-        preview="#0D1B1F",
-        border="#53727F",
-        accent="#F4BE67",
-        accent_text="#16222B",
-        selected="#204861",
+        window="#191F2A",
+        panel="#202633",
+        elevated="#2D3343",
+        preview="#0F1921",
+        border="#474A5C",
+        splitter="#363743",
+        accent=MOON_ACCENT,
+        accent_hover="#C2A677",
+        accent_text="#191F2A",
+        selected="#313B50",
         text="#E8EBF0",
-        muted="#A7B5C0",
-        disabled="#8D9EAD",
-        hover="#364B60",
-        pressed="#25374A",
-        grid="#BD101F27",
-        shade="#77101F27",
-        crop_stroke="#E616222B",
-        crop_handle="#F4BE67",
+        muted="#ABB1BF",
+        disabled="#9199A7",
+        hover="#394355",
+        pressed="#283040",
+        grid="#BD131821",
+        shade="#77131821",
+        crop_stroke="#E6191F2A",
+        crop_handle=MOON_ACCENT,
     ),
     "moonlit_light": Theme(
         window="#F5F1E8",
@@ -66,7 +71,9 @@ THEMES = {
         elevated="#FFFFFF",
         preview="#E7EFF1",
         border="#657B85",
+        splitter="#546267",
         accent="#8A4D12",
+        accent_hover="#A5784F",
         accent_text="#FFFAF1",
         selected="#D8E9EF",
         text="#1F2B3A",
@@ -85,7 +92,9 @@ THEMES = {
         elevated="#2B2B2B",
         preview="#080808",
         border="#8F8F8F",
-        accent="#FAFAFA",
+        splitter="#606060",
+        accent=MOON_ACCENT,
+        accent_hover=MOON_ACCENT,
         accent_text="#151515",
         selected="#484848",
         text="#F1F1F1",
@@ -161,7 +170,7 @@ QFrame#squeezePopup, QToolTip, QMenu {{
     background: {t.elevated}; color: {t.text};
     border: 1px solid {t.border}; border-radius: {radius}px;
 }}
-QMenu::item:selected {{ background: {t.accent}; color: {t.accent_text}; }}
+QMenu::item:selected {{ background: {t.hover}; color: {t.accent}; }}
 QGroupBox {{
     border: 1px solid {t.border}; border-radius: {radius}px;
     margin-top: 12px; padding: 8px 4px 4px; font-weight: 600;
@@ -177,22 +186,36 @@ QPushButton, QToolButton {{
 QToolBar QToolButton {{ border-color: transparent; background: transparent; }}
 QToolButton#cropButton, QToolButton#squeezeButton, QToolButton#resetSettingButton {{ padding: 0; }}
 QToolButton#resetSettingButton {{ font-size: 17px; }}
-QPushButton:hover, QToolButton:hover {{ background: {t.hover}; border-color: {t.accent}; }}
+QPushButton:hover:enabled, QToolButton:hover:enabled {{
+    background: {t.hover}; color: {t.accent};
+    border-color: {t.accent_hover}; border-bottom-color: {t.preview};
+}}
 QPushButton:pressed, QToolButton:pressed {{ background: {t.pressed}; }}
 QToolButton:checked {{ background: {t.selected}; border-color: {t.accent}; }}
 QPushButton#primaryButton {{
     background: {t.accent}; color: {t.accent_text}; border-color: {t.accent};
 }}
 QPushButton#primaryButton:hover, QPushButton#primaryButton:pressed {{
-    background: {t.hover}; color: {t.text}; border-color: {t.accent};
+    background: {t.hover}; color: {t.accent}; border-color: {t.accent_hover};
 }}
+QPushButton#clipboardButton {{ border-style: dotted; }}
 QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox {{
     background: {t.elevated}; border: 1px solid {t.border}; border-radius: {radius}px;
     padding: 2px 4px; min-height: 20px;
 }}
+QComboBox {{ padding-right: 6px; }}
+QComboBox:hover:enabled {{ color: {t.accent}; border-color: {t.accent_hover}; }}
+QComboBox::drop-down {{
+    subcontrol-origin: border; subcontrol-position: top right;
+    background: transparent; border: 0; width: 21px; margin: 1px 2px 1px 0;
+}}
+QComboBox::down-arrow {{ width: 12px; height: 8px; }}
 QComboBox QAbstractItemView {{
     background: {t.elevated}; color: {t.text}; border: 1px solid {t.border};
-    selection-background-color: {t.accent}; selection-color: {t.accent_text};
+    selection-background-color: {t.hover}; selection-color: {t.accent};
+}}
+QComboBox QAbstractItemView::item:hover, QComboBox QAbstractItemView::item:selected {{
+    background: {t.hover}; color: {t.accent};
 }}
 QPushButton:focus, QToolButton:focus, QLineEdit:focus, QSpinBox:focus,
 QDoubleSpinBox:focus, QComboBox:focus, QSlider:focus, QCheckBox:focus {{
@@ -200,7 +223,11 @@ QDoubleSpinBox:focus, QComboBox:focus, QSlider:focus, QCheckBox:focus {{
 }}
 QPushButton#primaryButton:focus {{ border: 2px solid {t.accent_text}; }}
 QSlider, QCheckBox {{ border: 1px solid transparent; }}
-QCheckBox {{ spacing: 6px; }}
+QCheckBox {{ spacing: 6px; border-radius: {radius}px; }}
+QCheckBox:hover:enabled {{
+    color: {t.accent}; background: {t.hover}; border-color: {t.accent_hover};
+    border-bottom-color: {t.preview};
+}}
 QPushButton:disabled, QToolButton:disabled, QCheckBox:disabled, QLineEdit:disabled,
 QSpinBox:disabled, QDoubleSpinBox:disabled, QComboBox:disabled {{
     color: {t.disabled}; background: {t.panel}; border-color: {t.border};
@@ -209,6 +236,11 @@ QSlider::groove:horizontal {{ height: 4px; background: {t.border}; }}
 QSlider::sub-page:horizontal {{ background: {t.accent}; }}
 QSlider::handle:horizontal {{
     background: {t.accent}; width: 14px; margin: -5px 0; border-radius: {radius}px;
+    border: 1px solid transparent;
+}}
+QSlider:hover:enabled {{ background: {t.hover}; border-color: {t.accent_hover}; }}
+QSlider::handle:horizontal:hover:enabled {{
+    background-color: {t.accent_hover}; border-color: {t.hover}; border-bottom-color: {t.preview};
 }}
 QSlider::handle:horizontal:disabled, QSlider::sub-page:horizontal:disabled {{
     background: {t.disabled};
@@ -218,7 +250,8 @@ QPlainTextEdit {{
     selection-background-color: {t.accent}; selection-color: {t.accent_text};
 }}
 QPlainTextEdit:focus, QGraphicsView:focus {{ border: 1px solid {t.accent}; }}
-QSplitter::handle {{ background: {t.border}; }}
+QSplitter::handle {{ background: {t.splitter}; }}
+QSplitter::handle:hover {{ background: {t.accent}; }}
 QSplitter::handle:horizontal {{ width: 3px; }}
 QSplitter::handle:vertical {{ height: 3px; }}
 QScrollBar {{ background: {t.window}; margin: 0; }}
@@ -262,25 +295,29 @@ class ThemeManager(QObject):
         font.setPixelSize(13)
         self._application.setFont(font)
         self._application.setPalette(_palette(theme))
-        self._application.setStyleSheet(
-            _style(theme) + (self._ascii_style(theme) if theme.ascii else "")
-        )
+        self._application.setStyleSheet(_style(theme) + self._control_glyphs(key, theme))
         self.changed.emit(theme)
 
-    def _ascii_style(self, theme: Theme) -> str:
+    def _control_glyphs(self, key: str, theme: Theme) -> str:
         if self._glyph_dir is None:
             self._glyph_dir = QTemporaryDir()
-        directory = Path(self._glyph_dir.path())
         if not self._glyph_dir.isValid():
             return ""
+        directory = Path(self._glyph_dir.path()) / key
+        directory.mkdir(exist_ok=True)
         rules = []
+        states = (("", theme.muted), (":hover", theme.accent), (":disabled", theme.disabled))
+        for state, color in states:
+            path = directory / f"arrow{state.removeprefix(':')}.png"
+            self._draw_arrow(path, color)
+            rules.append(f'QComboBox::down-arrow{state} {{ image: url("{path.as_posix()}"); }}')
+        if not theme.ascii:
+            return "\n".join(rules)
         for state, glyph in (("unchecked", "[ ]"), ("checked", "[x]"), ("indeterminate", "[-]")):
-            for disabled in (False, True):
-                name = f"check-{state}-{disabled}.png"
-                selector = f"QCheckBox::indicator:{state}" + (":disabled" if disabled else "")
-                self._draw_glyph(
-                    directory / name, glyph, theme.disabled if disabled else theme.text, 23
-                )
+            for suffix, color in (("", theme.text), *states[1:]):
+                name = f"check-{state}{suffix.removeprefix(':')}.png"
+                selector = f"QCheckBox::indicator:{state}{suffix}"
+                self._draw_glyph(directory / name, glyph, color, 23)
                 rules.append(f'{selector} {{ image: url("{(directory / name).as_posix()}"); }}')
         for disabled in (False, True):
             path = directory / f"slider-{disabled}.png"
@@ -295,6 +332,22 @@ QSlider::groove:horizontal { height: 4px; border: 1px dashed palette(mid); }
 QGroupBox { border-style: dashed; }
 QToolButton:focus, QPushButton:focus, QComboBox:focus { border-style: dashed; }
 """ + "\n".join(rules)
+
+    @staticmethod
+    def _draw_arrow(path: Path, color: str) -> None:
+        pixmap = QPixmap(24, 16)
+        pixmap.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(pixmap)
+        try:
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+            pen = QPen(QColor(color), 2.5)
+            pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+            pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+            painter.setPen(pen)
+            painter.drawPolyline(QPolygonF([QPointF(5, 6), QPointF(12, 12), QPointF(19, 6)]))
+        finally:
+            painter.end()
+        pixmap.save(str(path))
 
     @staticmethod
     def _draw_glyph(path: Path, text: str, color: str, width: int) -> None:

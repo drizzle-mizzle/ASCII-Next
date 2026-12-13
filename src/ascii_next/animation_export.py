@@ -1,0 +1,282 @@
+from __future__ import annotations
+
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass
+from dataclasses import replace as replace_fields
+from os import replace
+from pathlib import Path
+from tempfile import NamedTemporaryFile
+from threading import Event
+
+import numpy as np
+from PIL import GifImagePlugin, Image, ImageChops
+from PySide6.QtCore import QObject, QRunnable, Qt, Signal, Slot
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QImage
+
+from .background import WorkerResults, background_pool, worker_results
+from .engine import RenderCancelled, calculate_grid, render_ascii
+from .exporters import paint_ascii
+from .frame_geometry import RelativeCrop, crop_frame, pixel_crop, scale_frame
+from .i18n import tr
+from .image_io import (
+    AnimationSource,
+    ClipboardFile,
+    DecodedFrame,
+    PlaybackControllable,
+    PlaybackSettings,
+    open_animation,
+)
+from .models import RenderSettings
+
+_GIF_PADDING = 16
+_MAX_GIF_PIXELS = 16_000_000
+
+
+@dataclass(frozen=True, slots=True)
+class GifExport:
+    source: Path | ClipboardFile
+    destination: Path
+    playback: PlaybackSettings
+    render: RenderSettings
+    font: QFont
+    cell_aspect: float
+    foreground: str
+    background: str
+    transparent: bool
+    scale: tuple[float, float] = (1, 1)
+    crop: RelativeCrop | None = None
+
+
+def _working_frame(
+    frame: DecodedFrame, request: GifExport
+) -> tuple[Image.Image, Image.Image | None]:
+    image = scale_frame(frame.image, request.scale)
+    box = pixel_crop(request.crop, image.size) if request.crop is not None else None
+    alpha = None
+    if request.transparent and frame.alpha is not None:
+        alpha = crop_frame(scale_frame(frame.alpha, request.scale), box)
+    return crop_frame(image, box), alpha
+
+
+def _export_frames(
+    source: AnimationSource, playback: PlaybackSettings, cancelled: Callable[[], bool] | None
+) -> Iterator[DecodedFrame]:
+    # For unknown-length video, EOF can shorten the last sampled frame's hold.
+    pending = None
+    elapsed = 0.0
+    while True:
+        if cancelled is not None and cancelled():
+            raise RenderCancelled
+        try:
+            frame = source.read_next()
+        except EOFError:
+            break
+        if source.info.duration is not None and pending is None:
+            yield frame
+            continue
+        if pending is not None:
+            yield pending
+            elapsed += pending.duration
+        pending = frame
+    if pending is not None:
+        duration = source.info.duration
+        if duration is not None:
+            remaining = (duration - playback.start) / playback.speed - elapsed
+            if remaining <= 0:
+                return
+            pending = replace_fields(pending, duration=min(pending.duration, remaining))
+        yield pending
+
+
+def _canvas_size(request: GifExport, size: tuple[int, int]) -> tuple[int, int]:
+    columns, rows = calculate_grid(size, request.render.columns, request.cell_aspect)
+    metrics = QFontMetrics(request.font)
+    width = max(metrics.horizontalAdvance(char) for char in request.render.charset) * columns
+    height = rows * max(1, metrics.lineSpacing())
+    return width + 2 * _GIF_PADDING, height + 2 * _GIF_PADDING
+
+
+def _palette(request: GifExport) -> list[int]:
+    background = QColor(request.background).getRgb()[:3]
+    foreground = QColor(request.foreground).getRgb()[:3]
+    return [
+        round(start + (end - start) * level / 255)
+        for level in range(256)
+        for start, end in zip(background, foreground, strict=True)
+    ]
+
+
+def _gif_frame(
+    request: GifExport,
+    image: Image.Image,
+    alpha: Image.Image | None,
+    canvas: QImage,
+    palette: list[int],
+    cancelled: Callable[[], bool] | None,
+) -> Image.Image:
+    art = render_ascii(image, request.render, request.cell_aspect, cancelled=cancelled)
+    canvas.fill(Qt.GlobalColor.transparent)
+    paint_ascii(canvas, art, request.font, QColor(request.foreground), _GIF_PADDING)
+    pixels = np.frombuffer(canvas.constBits(), dtype=np.uint8).reshape(
+        canvas.height(), canvas.width(), 4
+    )
+    mask = Image.fromarray(pixels[:, :, 3])
+    if request.transparent:
+        if alpha is not None:
+            content_size = (canvas.width() - 2 * _GIF_PADDING, canvas.height() - 2 * _GIF_PADDING)
+            stencil = Image.new("L", (canvas.width(), canvas.height()))
+            stencil.paste(
+                alpha.resize(content_size, Image.Resampling.LANCZOS), (_GIF_PADDING, _GIF_PADDING)
+            )
+            mask = ImageChops.multiply(mask, stencil)
+        mask = mask.point([0] * 128 + [255] * 128)
+    mask.putpalette(palette)
+    return mask
+
+
+def export_gif(
+    request: GifExport,
+    cancelled: Callable[[], bool] | None = None,
+    progress: Callable[[int], None] | None = None,
+) -> None:
+    source_path = (
+        request.source.path if isinstance(request.source, ClipboardFile) else request.source
+    )
+    if source_path.resolve() == request.destination.resolve():
+        raise ValueError(tr("Выберите другое имя для экспортируемого GIF."))
+    request.render.validate()
+    source = open_animation(request.source, loop=False, cancelled=cancelled)
+    temporary = None
+    try:
+        if isinstance(source, PlaybackControllable):
+            source.set_playback(request.playback, restart=True)
+        end = request.playback.end if request.playback.end is not None else source.info.duration
+        length = (
+            (end - request.playback.start) / request.playback.speed if end is not None else None
+        )
+        palette = _palette(request)
+        options = {"transparency": 0} if request.transparent else {}
+        elapsed, ticks, percent = 0.0, 0, 0
+        with NamedTemporaryFile(
+            dir=request.destination.parent, suffix=".gif", delete=False
+        ) as file:
+            temporary = Path(file.name)
+            canvas = None
+            for decoded in _export_frames(source, request.playback, cancelled):
+                image, alpha = _working_frame(decoded, request)
+                first = canvas is None
+                if first:
+                    work_size = image.size
+                    width, height = _canvas_size(request, work_size)
+                    if not (
+                        0 < width < 65536
+                        and 0 < height < 65536
+                        and width * height <= _MAX_GIF_PIXELS
+                    ):
+                        raise ValueError(
+                            tr(
+                                "Размер GIF слишком велик. Уменьшите число столбцов или размер шрифта."
+                            )
+                        )
+                    canvas = QImage(width, height, QImage.Format.Format_RGBA8888)
+                    if canvas.isNull():
+                        raise OSError(tr("Не удалось создать кадр GIF."))
+                if image.size != work_size:
+                    image = image.resize(work_size, Image.Resampling.LANCZOS)
+                frame = _gif_frame(request, image, alpha, canvas, palette, cancelled)
+                if first:
+                    blocks, _ = GifImagePlugin.getheader(
+                        frame, info={"loop": 0, "optimize": False, **options}
+                    )
+                    file.writelines(blocks)
+                elapsed += decoded.duration
+                delay = max(1, round(elapsed * 100) - ticks)
+                ticks += delay
+                while delay:
+                    piece = min(delay, 65535)
+                    file.writelines(
+                        GifImagePlugin.getdata(frame, duration=piece * 10, disposal=2, **options)
+                    )
+                    delay -= piece
+                if progress is not None and length is not None:
+                    updated = min(99, int(elapsed / length * 100))
+                    if updated > percent:
+                        progress(updated)
+                        percent = updated
+            if canvas is None:
+                raise ValueError(tr("В файле нет кадров анимации."))
+            file.write(b";")
+        if cancelled is not None and cancelled():
+            raise RenderCancelled
+        replace(temporary, request.destination)
+    finally:
+        try:
+            source.close()
+        finally:
+            if temporary is not None:
+                temporary.unlink(missing_ok=True)
+
+
+class GifExportTask(QRunnable):
+    def __init__(
+        self, request: GifExport, cancel: Event, owner: object, results: WorkerResults
+    ) -> None:
+        super().__init__()
+        self.request = request
+        self.cancel = cancel
+        self.owner = owner
+        self.results = results
+
+    @Slot()
+    def run(self) -> None:
+        error = None
+        cancelled = False
+        try:
+            export_gif(
+                self.request,
+                cancelled=self.cancel.is_set,
+                progress=lambda value: self.results.finished.emit((self.owner, value, None)),
+            )
+        except (RenderCancelled, InterruptedError):
+            cancelled = True
+        except Exception as failure:
+            cancelled = self.cancel.is_set()
+            if not cancelled:
+                error = str(failure)
+        self.results.finished.emit((self.owner, None, (cancelled, error)))
+
+
+class GifExportController(QObject):
+    progress = Signal(int)
+    finished = Signal(object)
+
+    def __init__(self, parent: QObject) -> None:
+        super().__init__(parent)
+        self._pool = background_pool("gifExportPool")
+        self._results = worker_results(self._pool)
+        self._results.finished.connect(self._receive, Qt.ConnectionType.QueuedConnection)
+        self._owner = object()
+        self._cancel: Event | None = None
+
+    @property
+    def busy(self) -> bool:
+        return self._cancel is not None
+
+    def start(self, request: GifExport) -> None:
+        if not self.busy:
+            self._cancel = Event()
+            self._pool.start(GifExportTask(request, self._cancel, self._owner, self._results))
+
+    def cancel(self) -> None:
+        if self._cancel is not None:
+            self._cancel.set()
+
+    @Slot(object)
+    def _receive(self, payload: object) -> None:
+        owner, value, outcome = payload
+        if owner is self._owner and self._cancel is not None:
+            if value is not None:
+                self.progress.emit(value)
+            else:
+                self._cancel = None
+                self.finished.emit(outcome)

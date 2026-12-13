@@ -5,6 +5,7 @@ from PIL import Image
 
 import ascii_next.image_io as image_io
 from ascii_next.image_io import load_image
+from ascii_next.media import pixels
 
 
 def test_exif_orientation_is_applied(tmp_path) -> None:
@@ -37,7 +38,7 @@ def test_image_edge_limit_is_enforced(tmp_path) -> None:
 
 
 def test_image_pixel_budget_is_enforced(tmp_path, monkeypatch) -> None:
-    monkeypatch.setattr(image_io, "MAX_IMAGE_PIXELS", 100)
+    monkeypatch.setattr(pixels, "MAX_IMAGE_PIXELS", 100)
     path = tmp_path / "too-many-pixels.png"
     Image.new("RGB", (20, 20), "black").save(path)
     with pytest.raises(ValueError, match="для защиты памяти"):

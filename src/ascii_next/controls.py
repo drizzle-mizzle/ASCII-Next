@@ -27,6 +27,13 @@ MIN_ZOOM_PERCENT = 1
 MAX_ZOOM_PERCENT = 2000
 
 
+def enable_combo_hover(combo: QComboBox) -> None:
+    view = combo.view()
+    view.setMouseTracking(True)
+    view.viewport().setAttribute(Qt.WidgetAttribute.WA_Hover)
+    view.entered.connect(view.setCurrentIndex)
+
+
 class ScrollWheelGuard(QObject):
     def __init__(self, panel: QWidget) -> None:
         super().__init__(panel)

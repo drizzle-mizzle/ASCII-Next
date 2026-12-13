@@ -4,13 +4,13 @@ from dataclasses import dataclass
 from importlib.resources import as_file
 from importlib.resources.abc import Traversable
 from pathlib import Path
-from threading import Lock
+from threading import Event, Lock
 
 from PIL import Image
 from PySide6.QtCore import QObject, QRunnable, Qt, Signal, Slot
 
 from .background import WorkerResults, background_pool, worker_results
-from .image_io import ANIMATION_EXTENSIONS, AnimationSource, load_image, open_animation
+from .image_io import AnimationSource, ClipboardFile, load_media
 
 
 @dataclass(frozen=True, slots=True)
@@ -19,12 +19,13 @@ class MediaLoad:
     content: Image.Image | AnimationSource | None = None
     error: str | None = None
     example: bool = False
+    clipboard_file: ClipboardFile | None = None
 
 
 class LoadTask(QRunnable):
     def __init__(
         self,
-        path: Traversable,
+        path: Traversable | ClipboardFile,
         generation: int,
         example: bool,
         owner: object,
@@ -37,12 +38,12 @@ class LoadTask(QRunnable):
         self._owner = owner
         self._results = results
         self._lock = Lock()
-        self._cancelled = False
+        self._cancelled = Event()
         self._result: MediaLoad | None = None
 
     def cancel(self) -> None:
         with self._lock:
-            self._cancelled = True
+            self._cancelled.set()
             result, self._result = self._result, None
         if result is not None and result.content is not None:
             result.content.close()
@@ -56,25 +57,20 @@ class LoadTask(QRunnable):
     def run(self) -> None:
         content = None
         error_text = None
-        path = Path(self.path.name)
+        clipboard_file = self.path if isinstance(self.path, ClipboardFile) else None
+        path = clipboard_file.path if clipboard_file is not None else Path(self.path.name)
         try:
-            with as_file(self.path) as path:
-                if path.suffix.lower() in ANIMATION_EXTENSIONS:
-                    content = open_animation(path)
-                    if content.info.frame_count == 1:
-                        source, content = content, None
-                        try:
-                            content = source.read_next().image
-                        finally:
-                            source.close()
-                else:
-                    content = load_image(path)
+            if clipboard_file is not None:
+                content = load_media(clipboard_file, cancelled=self._cancelled.is_set)
+            else:
+                with as_file(self.path) as path:
+                    content = load_media(path, cancelled=self._cancelled.is_set)
         except Exception as error:
             error_text = str(error)
         with self._lock:
-            cancelled = self._cancelled
+            cancelled = self._cancelled.is_set()
             if not cancelled:
-                self._result = MediaLoad(path, content, error_text, self.example)
+                self._result = MediaLoad(path, content, error_text, self.example, clipboard_file)
         if cancelled and content is not None:
             content.close()
         self._results.finished.emit((self._owner, self.generation))
@@ -91,10 +87,10 @@ class MediaSessionController(QObject):
         self._owner = object()
         self._generation = 0
         self._active: LoadTask | None = None
-        self._pending: tuple[Traversable, int, bool] | None = None
+        self._pending: tuple[Traversable | ClipboardFile, int, bool] | None = None
         self._closed = False
 
-    def open(self, path: Traversable, *, example: bool = False) -> bool:
+    def open(self, path: Traversable | ClipboardFile, *, example: bool = False) -> bool:
         if self._closed:
             return False
         self._generation += 1
@@ -130,6 +126,10 @@ class MediaSessionController(QObject):
 
     def shutdown(self) -> None:
         self._closed = True
+        self.cancel()
+
+    def cancel(self) -> None:
+        self._generation += 1
         self._pending = None
         if self._active is not None:
             self._active.cancel()

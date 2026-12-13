@@ -62,10 +62,10 @@ def test_each_field_has_an_accessible_reset_with_one_logical_change(app, tmp_pat
             "font_preset": "arial",
             "font_family": another_family,
             "font_size": 24,
-            "grid_visible": False,
-            "autocontrast": False,
-            "invert": True,
         }
+        assert all(
+            panel._fields[key][1] is None for key in ("grid_visible", "autocontrast", "invert")
+        )
         edits = []
         panel.settingsChanged.connect(lambda: edits.append(panel.settings()))
         for name, value in changes.items():
@@ -125,7 +125,27 @@ def test_wheel_over_value_controls_scrolls_the_panel(app, tmp_path) -> None:
             assert panel.editor_settings() == previous
             assert bar.value() > 0
         QTest.keyClick(panel.font_size, Qt.Key.Key_Up)
-        assert panel.font_size.value() == 12
+        assert panel.font_size.value() == 10
+    finally:
+        window.close()
+        app.processEvents()
+
+
+def test_reset_all_restores_the_left_panel_in_one_update(app, tmp_path) -> None:
+    configure_test_settings(tmp_path)
+    window = MainWindow()
+    panel = window.settings_panel
+    try:
+        defaults = panel.editor_settings()
+        panel.columns_field.spin_box.setValue(186)
+        panel.font_size.setValue(19)
+        panel.grid_checkbox.setChecked(not defaults.grid_visible)
+        panel.charset_edit.setText(" .x@")
+        changes = []
+        panel.settingsChanged.connect(lambda: changes.append(panel.editor_settings()))
+        panel.reset_button.click()
+        assert panel.preset_key == "universal"
+        assert changes == [defaults]
     finally:
         window.close()
         app.processEvents()

@@ -6,9 +6,16 @@ import pytest
 from tests.support import configure_test_settings, wait_for_result
 
 import ascii_next.image_io as image_io
-from ascii_next.image_io import VIDEO_EXTENSIONS, PlaybackSettings, VideoSource, open_animation
+from ascii_next.image_io import (
+    VIDEO_EXTENSIONS,
+    AnimationInfo,
+    AnimationSource,
+    PlaybackSettings,
+    VideoSource,
+    open_animation,
+)
 from ascii_next.main_window import MainWindow
-from ascii_next.video_controls import VideoControls
+from ascii_next.playback_controls import PlaybackControls
 
 
 def write_video(path, frames=12) -> None:
@@ -23,9 +30,17 @@ def write_video(path, frames=12) -> None:
 def test_common_video_containers_are_routed(tmp_path, monkeypatch) -> None:
     created = []
 
-    class FakeVideo:
-        def __init__(self, path) -> None:
+    class FakeVideo(AnimationSource):
+        info = AnimationInfo("TEST", (2, 2), 3, 10, 0.3)
+
+        def __init__(self, path, *, loop) -> None:
             created.append(path)
+
+        def read_next(self):
+            raise EOFError
+
+        def close(self):
+            pass
 
     monkeypatch.setattr(image_io, "VideoSource", FakeVideo)
     for extension in VIDEO_EXTENSIONS:
@@ -43,7 +58,7 @@ def test_video_trim_speed_and_output_fps(tmp_path) -> None:
         source.set_playback(PlaybackSettings(10, 1.0, 0.08, 0.30), restart=True)
         frames = [source.read_next() for _ in range(4)]
         assert [frame.index for frame in frames] == [1, 2, 3, 1]
-        assert all(frame.duration == pytest.approx(0.1) for frame in frames)
+        assert [frame.duration for frame in frames] == pytest.approx([0.1, 0.1, 0.02, 0.1])
         assert all(0.08 <= frame.timestamp < 0.30 for frame in frames)
 
         source.set_playback(PlaybackSettings(10, 2.0, 0.0, 0.60), restart=True)
@@ -55,7 +70,7 @@ def test_video_trim_speed_and_output_fps(tmp_path) -> None:
 
 
 def test_video_controls_edit_centiseconds(app) -> None:
-    controls = VideoControls()
+    controls = PlaybackControls()
     controls.configure(12.34, 30.0)
     assert controls.fps_spin.value() == 15
     assert controls.start_spin.decimals() == 2
@@ -76,7 +91,7 @@ def test_video_controls_edit_centiseconds(app) -> None:
 
 
 def test_long_video_controls_show_and_accept_timecode(app) -> None:
-    controls = VideoControls()
+    controls = PlaybackControls()
     controls.configure(7200.25, 30)
     assert controls.end_spin.text().replace(",", ".") == "02:00:00.25"
     controls.start_spin.lineEdit().setText("01:00:01.25")
@@ -93,11 +108,11 @@ def test_video_header_is_connected_in_main_window(app, tmp_path) -> None:
         window.show()
         assert window.load_path(path)
         wait_for_result(app, window)
-        assert not window.video_controls.isHidden()
-        window.video_controls.fps_spin.setValue(5)
-        window.video_controls.speed_spin.setValue(0.5)
-        window.video_controls.start_spin.setValue(0.08)
-        window.video_controls.end_spin.setValue(0.30)
+        assert not window.playback_controls.isHidden()
+        window.playback_controls.fps_spin.setValue(5)
+        window.playback_controls.speed_spin.setValue(0.5)
+        window.playback_controls.start_spin.setValue(0.08)
+        window.playback_controls.end_spin.setValue(0.30)
         playback = window.animation_player.source.playback
         assert playback.output_fps == 5
         assert playback.speed == 0.5

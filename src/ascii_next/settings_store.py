@@ -7,9 +7,11 @@ from pathlib import Path
 
 from PySide6.QtCore import QByteArray, QSettings
 
-from .i18n import detect_system_language, normalize_language
+from .editor_settings import EditorSettings
+from .i18n import normalize_language
 from .models import RenderSettings
 from .preset_store import PresetStore
+from .qt_locale import detect_system_language
 from .setting_specs import DEFAULT_GRID_VISIBLE, FONT_SIZE
 from .themes import DEFAULT_THEME, normalize_theme
 
@@ -31,17 +33,12 @@ _TRANSIENT_KEYS = (
 
 @dataclass(frozen=True, slots=True)
 class AppPreferences:
-    render_settings: RenderSettings | None
-    font_family: str
-    font_preset: str | None
-    font_size: int
-    grid_visible: bool
+    editor: EditorSettings | None
     processed_visible: bool
     last_directory: str
     language: str = ""
     remember_settings: bool = True
     editor_preset: str | None = None
-    charset_preset: str | None = None
 
 
 class SettingsStore:
@@ -66,11 +63,7 @@ class SettingsStore:
         )
         if not remember:
             return AppPreferences(
-                render_settings=None,
-                font_family="",
-                font_preset=None,
-                font_size=FONT_SIZE.default,
-                grid_visible=DEFAULT_GRID_VISIBLE,
+                editor=None,
                 processed_visible=True,
                 last_directory=str(Path.home()),
                 language=language,
@@ -83,19 +76,24 @@ class SettingsStore:
             with suppress(ValueError, TypeError):
                 render_settings = RenderSettings.from_dict(json.loads(raw_settings))
 
-        font_preset = self._settings.value("font_preset", "", type=str)
+        family = self._settings.value("font_family", "", type=str)
+        editor = None
+        if render_settings is not None or family:
+            editor = EditorSettings(
+                render=render_settings or RenderSettings(),
+                font_family=family,
+                font_preset=self._settings.value("font_preset", "", type=str) or None,
+                font_size=self._settings.value("font_size", FONT_SIZE.default, type=int),
+                grid_visible=self._settings.value("grid_visible", DEFAULT_GRID_VISIBLE, type=bool),
+                charset_preset=self._settings.value("charset_preset", "", type=str) or None,
+            )
         return AppPreferences(
-            render_settings=render_settings,
-            font_family=self._settings.value("font_family", "", type=str),
-            font_preset=font_preset or None,
-            font_size=self._settings.value("font_size", FONT_SIZE.default, type=int),
-            grid_visible=self._settings.value("grid_visible", DEFAULT_GRID_VISIBLE, type=bool),
+            editor=editor,
             processed_visible=self._settings.value("preview_processed", True, type=bool),
             last_directory=self._settings.value("last_directory", str(Path.home()), type=str),
             language=language,
             remember_settings=True,
             editor_preset=self._settings.value("editor_preset", "", type=str) or None,
-            charset_preset=self._settings.value("charset_preset", "", type=str) or None,
         )
 
     def save_app_options(self, language: str, remember_settings: bool) -> None:
@@ -108,20 +106,16 @@ class SettingsStore:
             for key in _TRANSIENT_KEYS:
                 self._settings.remove(key)
             return
-        if preferences.render_settings is not None:
-            serialized = json.dumps(
-                preferences.render_settings.to_dict(),
-                ensure_ascii=False,
+        if (editor := preferences.editor) is not None:
+            self._settings.setValue(
+                "render_settings", json.dumps(editor.render.to_dict(), ensure_ascii=False)
             )
-            self._settings.setValue("render_settings", serialized)
-        else:
-            self._settings.remove("render_settings")
-        self._settings.setValue("font_family", preferences.font_family)
-        self._settings.setValue("font_preset", preferences.font_preset)
-        self._settings.setValue("font_size", preferences.font_size)
-        self._settings.setValue("grid_visible", preferences.grid_visible)
+            self._settings.setValue("font_family", editor.font_family)
+            self._settings.setValue("font_preset", editor.font_preset or "")
+            self._settings.setValue("font_size", editor.font_size)
+            self._settings.setValue("grid_visible", editor.grid_visible)
+            self._settings.setValue("charset_preset", editor.charset_preset or "custom")
         self._settings.setValue("editor_preset", preferences.editor_preset or "")
-        self._settings.setValue("charset_preset", preferences.charset_preset or "custom")
         self._settings.setValue("preview_processed", preferences.processed_visible)
         self._settings.setValue("last_directory", preferences.last_directory)
 

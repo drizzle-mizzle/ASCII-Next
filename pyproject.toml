@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "ascii-next"
 dynamic = ["version"]
-description = "Desktop image and video editor with live ASCII preview"
+description = "ASCII art generator with live preview and built-in tools for processing images and video"
 requires-python = ">=3.11"
 dependencies = [
     "PySide6-Essentials>=6.7",

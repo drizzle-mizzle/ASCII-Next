@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
+from .controls import enable_combo_hover
 from .i18n import tr
 from .themes import THEME_NAMES, theme_name
 
@@ -26,12 +27,14 @@ class AppSettingsDialog(QDialog):
         form.setHorizontalSpacing(12)
         form.setVerticalSpacing(10)
         self.language_combo = QComboBox()
+        enable_combo_hover(self.language_combo)
         self.language_combo.addItem("Русский", "ru")
         self.language_combo.addItem("English", "en")
         self.language_combo.setCurrentIndex(max(0, self.language_combo.findData(language)))
         form.addRow(tr("Язык"), self.language_combo)
 
         self.theme_combo = QComboBox()
+        enable_combo_hover(self.theme_combo)
         for key in THEME_NAMES:
             self.theme_combo.addItem(theme_name(key, language), key)
         self.theme_combo.setCurrentIndex(max(0, self.theme_combo.findData(theme)))

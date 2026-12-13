@@ -8,7 +8,7 @@ from tests.support import configure_test_settings, process_events_for, wait_unti
 
 import ascii_next.image_io as image_io
 from ascii_next.i18n import set_language
-from ascii_next.image_io import GifSource, VideoSource
+from ascii_next.image_io import VideoSource, open_animation
 from ascii_next.main_window import MainWindow
 
 
@@ -27,7 +27,7 @@ def make_gif(path, size=(80, 50), duration=70) -> None:
 def test_gif_frames_loop_and_are_downscaled(tmp_path) -> None:
     path = tmp_path / "animated.gif"
     make_gif(path, size=(1400, 700))
-    source = GifSource(path)
+    source = open_animation(path)
     try:
         first = source.read_next()
         second = source.read_next()
@@ -118,7 +118,7 @@ class FakeCapture:
 def test_video_metadata_limits_release_decoder(tmp_path, monkeypatch, capture, message) -> None:
     path = tmp_path / "limits.mp4"
     path.write_bytes(b"not decoded")
-    monkeypatch.setattr(image_io.cv2, "VideoCapture", lambda *_: capture)
+    monkeypatch.setattr(cv2, "VideoCapture", lambda *_: capture)
     with pytest.raises(ValueError, match=message):
         VideoSource(path)
     assert capture.released
@@ -129,11 +129,11 @@ def test_gif_timestamps_accumulate_and_duration_is_learned_at_eof(tmp_path, dela
     path = tmp_path / "timing.gif"
     first, second, third = [Image.new("RGB", (8, 8), color) for color in ("red", "blue", "green")]
     first.save(path, save_all=True, append_images=[second, third], duration=delays)
-    source = GifSource(path)
+    source = open_animation(path)
     try:
-        assert source.info.duration is None
-        frames = [source.read_next() for _ in range(4)]
         initial = (delays[0] or 100) / 1000
+        assert source.info.duration == pytest.approx(initial + 0.32)
+        frames = [source.read_next() for _ in range(4)]
         assert [frame.timestamp for frame in frames] == pytest.approx(
             [0.0, initial, initial + 0.2, 0.0]
         )
@@ -156,7 +156,7 @@ def test_downsampling_sequentially_and_validating_timeline(tmp_path, monkeypatch
 
     monkeypatch.setattr(path_type, "stat", large_video_stat)
     capture = FakeCapture(fps=60.0, frame_count=60 * 7200)
-    monkeypatch.setattr(image_io.cv2, "VideoCapture", lambda *_: capture)
+    monkeypatch.setattr(cv2, "VideoCapture", lambda *_: capture)
     source = VideoSource(path)
     try:
         assert source.info.duration == 7200
@@ -183,7 +183,7 @@ def test_video_learns_unknown_eof_and_reports_decode_failure_in_english(
     path.write_bytes(b"video")
     capture = FakeCapture(fps=15, frame_count=0)
     capture.actual_count = 3
-    monkeypatch.setattr(image_io.cv2, "VideoCapture", lambda *_: capture)
+    monkeypatch.setattr(cv2, "VideoCapture", lambda *_: capture)
     source = VideoSource(path)
     try:
         assert source.info.duration is None
