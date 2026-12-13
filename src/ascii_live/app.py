@@ -13,9 +13,15 @@ QToolBar { background: #1d2027; border: 0; spacing: 5px; padding: 7px; }
 QToolButton { padding: 6px 9px; border-radius: 5px; }
 QToolButton:hover { background: #303542; }
 QToolButton:disabled { color: #707683; }
-QToolButton#cropButton { padding: 4px; border: 1px solid transparent; }
-QToolButton#cropButton:hover { border-color: #414959; }
+QToolButton#cropButton, QToolButton#squeezeButton { padding: 4px; border: 1px solid transparent; }
+QToolButton#cropButton:hover, QToolButton#squeezeButton:hover { border-color: #414959; }
 QToolButton#cropButton:checked { background: #35415e; border-color: #6577e8; }
+QFrame#squeezePopup {
+    background: #222630;
+    border: 1px solid #596273;
+    border-radius: 8px;
+}
+QFrame#squeezePopup QLabel { color: #e6e9ef; }
 QGroupBox {
     border: 1px solid #30343e;
     border-radius: 7px;

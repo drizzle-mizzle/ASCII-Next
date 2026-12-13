@@ -53,6 +53,7 @@ class GridOverlay(QGraphicsItem):
 
 class ImageView(QGraphicsView):
     cropChanged = Signal()
+    zoomChanged = Signal(int)
 
     _HANDLE_CURSORS: ClassVar[dict[str, Qt.CursorShape]] = {
         "top_left": Qt.CursorShape.SizeFDiagCursor,
@@ -122,6 +123,35 @@ class ImageView(QGraphicsView):
         self._refresh_grid()
         self.viewport().unsetCursor()
         self.fit_image()
+
+    def update_image(self, image: QImage) -> None:
+        """Replace pixels without resetting zoom, and keep crop in relative coordinates."""
+        old_rect = QRectF(self._scene.sceneRect())
+        old_crop = QRectF(self._crop_rect)
+        pixmap = QPixmap.fromImage(image)
+        self._pixmap_item.setPixmap(pixmap)
+        new_rect = QRectF(pixmap.rect())
+        self._scene.setSceneRect(new_rect)
+        self._has_image = not pixmap.isNull()
+        if self._crop_enabled and not old_rect.isEmpty() and not new_rect.isEmpty():
+            scale_x = new_rect.width() / old_rect.width()
+            scale_y = new_rect.height() / old_rect.height()
+            scaled = QRectF(
+                old_crop.left() * scale_x,
+                old_crop.top() * scale_y,
+                old_crop.width() * scale_x,
+                old_crop.height() * scale_y,
+            ).intersected(new_rect)
+            width = min(new_rect.width(), max(1.0, scaled.width()))
+            height = min(new_rect.height(), max(1.0, scaled.height()))
+            left = min(max(scaled.left(), new_rect.left()), new_rect.right() - width)
+            top = min(max(scaled.top(), new_rect.top()), new_rect.bottom() - height)
+            self._crop_rect = QRectF(left, top, width, height)
+        self._crop_drag = None
+        self._refresh_grid()
+        if self._auto_fit:
+            self.fit_image()
+        self.viewport().update()
 
     def set_processed_image(self, image: QImage | None, target_rect: QRectF | None = None) -> None:
         """Scale the processed preview into its exact source-image rectangle."""
@@ -217,13 +247,33 @@ class ImageView(QGraphicsView):
             return
         self.resetTransform()
         self.fitInView(self._scene.sceneRect(), Qt.AspectRatioMode.KeepAspectRatio)
+        if self.transform().m11() > 20.0:
+            self.resetTransform()
+            self.scale(20.0, 20.0)
+            self.centerOn(self._scene.sceneRect().center())
         self._auto_fit = True
+        self._notify_zoom()
 
     def actual_size(self) -> None:
         if not self._has_image:
             return
         self.resetTransform()
         self._auto_fit = False
+        self._notify_zoom()
+
+    def set_zoom_percent(self, percent: int) -> None:
+        if not self._has_image:
+            return
+        target = min(max(percent, 1), 2000) / 100.0
+        center = self.mapToScene(self.viewport().rect().center())
+        self.resetTransform()
+        self.scale(target, target)
+        self.centerOn(center)
+        self._auto_fit = False
+        self._notify_zoom()
+
+    def _notify_zoom(self) -> None:
+        self.zoomChanged.emit(max(1, round(self.transform().m11() * 100)))
 
     def _viewport_rect(self, scene_rect: QRectF) -> QRectF:
         top_left = QPointF(self.mapFromScene(scene_rect.topLeft()))
@@ -423,6 +473,7 @@ class ImageView(QGraphicsView):
         if 0.05 <= next_scale <= 20.0:
             self.scale(factor, factor)
             self._auto_fit = False
+            self._notify_zoom()
         event.accept()
 
     def resizeEvent(self, event) -> None:

@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "ascii-live"
 dynamic = ["version"]
-description = "Cross-platform desktop image to ASCII art converter"
+description = "Desktop image and video editor with live ASCII preview"
 requires-python = ">=3.11"
 dependencies = [
     "PySide6-Essentials>=6.7",

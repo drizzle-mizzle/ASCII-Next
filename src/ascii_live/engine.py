@@ -8,6 +8,7 @@ import cv2
 import numpy as np
 from PIL import Image
 
+from .i18n import tr
 from .models import Algorithm, AsciiArt, DitherMethod, RenderSettings, Resampling
 
 _RESAMPLING = {
@@ -35,15 +36,15 @@ def calculate_grid(
     """Return columns and rows, correcting for character cell proportions."""
     width, height = image_size
     if width <= 0 or height <= 0:
-        raise ValueError("Изображение имеет некорректные размеры.")
+        raise ValueError(tr("Изображение имеет некорректные размеры."))
     if columns < 1:
-        raise ValueError("Ширина ASCII должна быть положительной.")
+        raise ValueError(tr("Ширина ASCII должна быть положительной."))
     if not math.isfinite(cell_aspect) or cell_aspect <= 0:
-        raise ValueError("Некорректные пропорции символа.")
+        raise ValueError(tr("Некорректные пропорции символа."))
 
     rows = max(1, round(columns * height / width * cell_aspect))
     if rows > 5000:
-        raise ValueError("Результат слишком высокий. Уменьшите ширину в символах.")
+        raise ValueError(tr("Результат слишком высокий. Уменьшите ширину в символах."))
     return columns, rows
 
 
@@ -103,7 +104,7 @@ def render_processed_preview(
     _check_cancelled(cancelled)
     settings.validate()
     if image.width <= 0 or image.height <= 0:
-        raise ValueError("Изображение имеет некорректные размеры.")
+        raise ValueError(tr("Изображение имеет некорректные размеры."))
     scale = min(1.0, 1400.0 / max(image.size))
     width = max(1, round(image.width * scale))
     height = max(1, round(image.height * scale))

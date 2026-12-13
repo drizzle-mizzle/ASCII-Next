@@ -16,6 +16,7 @@ def configure_test_settings(tmp_path) -> None:
         str(tmp_path / "settings"),
     )
     QSettings().clear()
+    QSettings().setValue("language", "ru")
 
 
 def wait_until(app, predicate: Callable[[], bool], timeout: float = 5.0) -> None:

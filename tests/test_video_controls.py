@@ -1,0 +1,99 @@
+from __future__ import annotations
+
+import cv2
+import numpy as np
+import pytest
+from tests.support import configure_test_settings, wait_for_result
+
+import ascii_live.image_io as image_io
+from ascii_live.image_io import VIDEO_EXTENSIONS, PlaybackSettings, VideoSource, open_animation
+from ascii_live.main_window import MainWindow
+from ascii_live.video_controls import VideoControls
+
+
+def write_video(path, frames=12) -> None:
+    writer = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"mp4v"), 12.0, (96, 48))
+    if not writer.isOpened():
+        pytest.skip("The installed OpenCV build cannot write test MP4 files")
+    for index in range(frames):
+        writer.write(np.full((48, 96, 3), index * 20, dtype=np.uint8))
+    writer.release()
+
+
+def test_common_video_containers_are_routed(tmp_path, monkeypatch) -> None:
+    created = []
+
+    class FakeVideo:
+        def __init__(self, path) -> None:
+            created.append(path)
+
+    monkeypatch.setattr(image_io, "VideoSource", FakeVideo)
+    for extension in VIDEO_EXTENSIONS:
+        path = tmp_path / f"sample{extension}"
+        path.write_bytes(b"video")
+        assert isinstance(open_animation(path), FakeVideo)
+    assert {path.suffix for path in created} == set(VIDEO_EXTENSIONS)
+
+
+def test_video_trim_speed_and_output_fps(tmp_path) -> None:
+    path = tmp_path / "timeline.mp4"
+    write_video(path)
+    source = VideoSource(path)
+    try:
+        source.set_playback(PlaybackSettings(10, 1.0, 0.08, 0.30), restart=True)
+        frames = [source.read_next() for _ in range(4)]
+        assert [frame.index for frame in frames] == [1, 2, 3, 1]
+        assert all(frame.duration == pytest.approx(0.1) for frame in frames)
+        assert all(0.08 <= frame.timestamp < 0.30 for frame in frames)
+
+        source.set_playback(PlaybackSettings(10, 2.0, 0.0, 0.60), restart=True)
+        accelerated = [source.read_next() for _ in range(3)]
+        assert [frame.index for frame in accelerated] == [0, 2, 4]
+        assert all(frame.duration == pytest.approx(0.1) for frame in accelerated)
+    finally:
+        source.close()
+
+
+def test_video_controls_edit_centiseconds(app) -> None:
+    controls = VideoControls()
+    controls.configure(12.34, 30.0)
+    assert controls.fps_spin.value() == 15
+    assert controls.start_spin.decimals() == 2
+    assert controls.end_spin.decimals() == 2
+    assert controls.start_spin.singleStep() == 0.01
+    assert controls.end_spin.value() == 12.34
+
+    restarts = []
+    controls.playbackEdited.connect(lambda settings, restart: restarts.append((settings, restart)))
+    controls.end_spin.setValue(5.0)
+    controls.start_spin.setValue(6.0)
+    assert controls.end_spin.value() == 6.01
+    assert restarts[-1][1] is True
+
+    controls.fps_spin.setValue(10)
+    controls.speed_spin.setValue(0.5)
+    assert restarts[-1] == (PlaybackSettings(10, 0.5, 6.0, 6.01), False)
+
+
+def test_video_header_is_connected_in_main_window(app, tmp_path) -> None:
+    configure_test_settings(tmp_path)
+    path = tmp_path / "header.mp4"
+    write_video(path)
+    window = MainWindow()
+    try:
+        window.show()
+        assert window.load_path(path)
+        wait_for_result(app, window)
+        assert not window.video_controls.isHidden()
+        window.video_controls.fps_spin.setValue(5)
+        window.video_controls.speed_spin.setValue(0.5)
+        window.video_controls.start_spin.setValue(0.08)
+        window.video_controls.end_spin.setValue(0.30)
+        playback = window.animation_player.source.playback
+        assert playback.output_fps == 5
+        assert playback.speed == 0.5
+        assert playback.start == 0.08
+        assert playback.end == 0.30
+    finally:
+        window.close()
+        app.processEvents()

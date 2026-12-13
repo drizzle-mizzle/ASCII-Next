@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
 from .charsets import CHARSET_PRESETS, charset_preset_key
 from .controls import SliderField
 from .fonts import FONT_PRESETS, matching_font_preset, resolve_font
+from .i18n import tr
 from .models import Algorithm, DitherMethod, RenderSettings, Resampling
 from .presets import RENDER_PRESETS
 
@@ -33,10 +34,13 @@ class SettingsPanel(QWidget):
         super().__init__(parent)
         self._loading_controls = False
         self._ascii_font = QFont()
+        self.groups: dict[str, QGroupBox] = {}
+        self.forms: dict[str, QFormLayout] = {}
         self._build_interface()
         self._initialize_font()
         self._connect_signals()
         self.apply_settings(RENDER_PRESETS["universal"][1], "universal")
+        self.retranslate()
 
     def _build_interface(self) -> None:
         layout = QVBoxLayout(self)
@@ -48,13 +52,19 @@ class SettingsPanel(QWidget):
         layout.addWidget(self._build_dither_group())
         layout.addWidget(self._build_edge_group())
 
-        self.reset_button = QPushButton("Сбросить к универсальному режиму")
+        self.reset_button = QPushButton()
         self.reset_button.clicked.connect(self.reset_settings)
         layout.addWidget(self.reset_button)
 
-    def _build_mode_group(self) -> QGroupBox:
-        group = QGroupBox("Режим")
+    def _register_group(self, key: str) -> tuple[QGroupBox, QFormLayout]:
+        group = QGroupBox()
         form = self._make_form(group)
+        self.groups[key] = group
+        self.forms[key] = form
+        return group, form
+
+    def _build_mode_group(self) -> QGroupBox:
+        group, form = self._register_group("mode")
         self.preset_combo = QComboBox()
         self.preset_combo.addItem("Пользовательский", None)
         for key, (title, _) in RENDER_PRESETS.items():
@@ -75,8 +85,7 @@ class SettingsPanel(QWidget):
         return group
 
     def _build_format_group(self) -> QGroupBox:
-        group = QGroupBox("Символы и шрифт")
-        form = self._make_form(group)
+        group, form = self._register_group("format")
         self.columns_field = SliderField(20, 400, 5, 120, decimals=0, scale=1.0)
         form.addRow("Ширина", self.columns_field)
 
@@ -84,13 +93,10 @@ class SettingsPanel(QWidget):
         self.font_preset_combo.addItem("Пользовательский", None)
         for key, preset in FONT_PRESETS.items():
             self.font_preset_combo.addItem(preset.title, key)
-        self.font_preset_combo.setAccessibleName("Пресет шрифта")
         form.addRow("Пресет шрифта", self.font_preset_combo)
 
         self.font_combo = QFontComboBox()
         self.font_combo.setFontFilters(QFontComboBox.FontFilter.AllFonts)
-        self.font_combo.setToolTip("Можно выбрать любой установленный шрифт")
-        self.font_combo.setAccessibleName("Семейство шрифта")
         form.addRow("Шрифт", self.font_combo)
 
         self.font_size = QSpinBox()
@@ -106,37 +112,27 @@ class SettingsPanel(QWidget):
         self.charset_preset_combo.addItem("Пользовательский", None)
         for key, (title, _) in CHARSET_PRESETS.items():
             self.charset_preset_combo.addItem(title, key)
-        self.charset_preset_combo.setToolTip(
-            "Готовый набор символов, упорядоченный от тёмного к светлому"
-        )
-        self.charset_preset_combo.setAccessibleName("Набор символов")
         form.addRow("Набор", self.charset_preset_combo)
 
         self.charset_edit = QLineEdit()
         self.charset_edit.setClearButtonEnabled(True)
-        self.charset_edit.setToolTip("Символы от тёмного к светлому")
-        self.charset_edit.setAccessibleName("Строка символов")
         form.addRow("Символы", self.charset_edit)
 
-        self.grid_checkbox = QCheckBox("Показывать сетку на оригинале")
+        self.grid_checkbox = QCheckBox()
         self.grid_checkbox.setChecked(True)
         form.addRow("", self.grid_checkbox)
         return group
 
     @staticmethod
     def _build_font_notice() -> QLabel:
-        label = QLabel(
-            "Пропорциональный шрифт: колонки могут быть неровными, сетка приблизительна."
-        )
+        label = QLabel()
         label.setObjectName("fontNoticeLabel")
-        label.setAccessibleName("Предупреждение о шрифте")
         label.setWordWrap(True)
         label.setVisible(False)
         return label
 
     def _build_tone_group(self) -> QGroupBox:
-        group = QGroupBox("Тон и детализация")
-        form = self._make_form(group)
+        group, form = self._register_group("tone")
         self.brightness_field = SliderField(-1.0, 1.0, 0.05, 0.0)
         form.addRow("Яркость", self.brightness_field)
         self.contrast_field = SliderField(0.2, 3.0, 0.05, 1.1)
@@ -144,14 +140,8 @@ class SettingsPanel(QWidget):
         self.gamma_field = SliderField(0.3, 3.0, 0.05, 1.0)
         form.addRow("Гамма", self.gamma_field)
         self.smoothing_field = SliderField(0.0, 1.0, 0.05, 0.0)
-        self.smoothing_field.setToolTip(
-            "Билатеральный фильтр: подавляет шум и мелкую текстуру, сохраняя края"
-        )
         form.addRow("Сглаживание", self.smoothing_field)
         self.local_contrast_field = SliderField(0.0, 1.0, 0.05, 0.0)
-        self.local_contrast_field.setToolTip(
-            "CLAHE: локально повышает контраст и проявляет детали в тенях"
-        )
         form.addRow("Лок. контраст", self.local_contrast_field)
         self.sharpness_field = SliderField(0.0, 2.0, 0.05, 0.2)
         form.addRow("Детализация", self.sharpness_field)
@@ -159,41 +149,31 @@ class SettingsPanel(QWidget):
         self.posterize_combo.addItem("Выкл", 0)
         for levels in range(2, 17):
             self.posterize_combo.addItem(str(levels), levels)
-        self.posterize_combo.setToolTip(
-            "Число уровней яркости: меньше уровней — проще формы и ровнее заливки"
-        )
-        self.posterize_combo.setAccessibleName("Постеризация")
         form.addRow("Постеризация", self.posterize_combo)
-        self.autocontrast_checkbox = QCheckBox("Автоконтраст")
+        self.autocontrast_checkbox = QCheckBox()
         form.addRow("", self.autocontrast_checkbox)
         self.cutoff_field = SliderField(0.0, 10.0, 0.5, 1.0, decimals=1, suffix=" %")
         form.addRow("Отсечение", self.cutoff_field)
-        self.invert_checkbox = QCheckBox("Инвертировать яркость")
+        self.invert_checkbox = QCheckBox()
         form.addRow("", self.invert_checkbox)
         return group
 
     def _build_dither_group(self) -> QGroupBox:
-        self.dither_group = QGroupBox("Дизеринг")
-        form = self._make_form(self.dither_group)
+        self.dither_group, form = self._register_group("dither")
         self.dither_method_combo = QComboBox()
         self.dither_method_combo.addItem("Floyd–Steinberg", DitherMethod.FLOYD_STEINBERG.value)
         self.dither_method_combo.addItem("Bayer 8×8", DitherMethod.ORDERED.value)
         form.addRow("Метод", self.dither_method_combo)
         self.dither_strength_field = SliderField(0.0, 1.5, 0.05, 0.75)
         form.addRow("Сила", self.dither_strength_field)
-        self.dither_group.setToolTip(
-            "Изменение параметра автоматически выбирает алгоритм «Дизеринг»"
-        )
         return self.dither_group
 
     def _build_edge_group(self) -> QGroupBox:
-        self.edge_group = QGroupBox("Контуры")
-        form = self._make_form(self.edge_group)
+        self.edge_group, form = self._register_group("edge")
         self.edge_strength_field = SliderField(0.0, 3.0, 0.05, 1.4)
         form.addRow("Сила", self.edge_strength_field)
         self.edge_threshold_field = SliderField(0.01, 1.0, 0.01, 0.12)
         form.addRow("Порог", self.edge_threshold_field)
-        self.edge_group.setToolTip("Изменение параметра автоматически выбирает алгоритм «Контуры»")
         return self.edge_group
 
     @staticmethod
@@ -257,9 +237,13 @@ class SettingsPanel(QWidget):
             self.font_preset_combo.setCurrentIndex(max(0, index))
         if key in FONT_PRESETS:
             preset = FONT_PRESETS[key]
-            self.font_preset_combo.setToolTip(f"{preset.description}\nИспользуется: {family}")
+            self.font_preset_combo.setToolTip(
+                f"{tr(preset.description)}\n{tr('Используется')}: {family}"
+            )
         else:
-            self.font_preset_combo.setToolTip("Выбрано отдельное установленное семейство шрифта")
+            self.font_preset_combo.setToolTip(
+                tr("Выбрано отдельное установленное семейство шрифта")
+            )
 
     def _font_preset_selected(self) -> None:
         if self._loading_controls:
@@ -338,6 +322,92 @@ class SettingsPanel(QWidget):
         index = combo.findData(value)
         if index >= 0:
             combo.setCurrentIndex(index)
+
+    def _form_label(self, form: str, field: QWidget, text: str) -> None:
+        label = self.forms[form].labelForField(field)
+        if label is not None:
+            label.setText(tr(text))
+
+    def retranslate(self) -> None:
+        self.groups["mode"].setTitle(tr("Режим"))
+        self.groups["format"].setTitle(tr("Символы и шрифт"))
+        self.groups["tone"].setTitle(tr("Тон и детализация"))
+        self.dither_group.setTitle(tr("Дизеринг"))
+        self.edge_group.setTitle(tr("Контуры"))
+        self.reset_button.setText(tr("Сбросить к универсальному режиму"))
+
+        self.preset_combo.setItemText(0, tr("Пользовательский"))
+        for index, (title, _) in enumerate(RENDER_PRESETS.values(), start=1):
+            self.preset_combo.setItemText(index, tr(title))
+        for index, text in enumerate(("Классический", "Дизеринг", "Контуры")):
+            self.algorithm_combo.setItemText(index, tr(text))
+        for index, text in enumerate(
+            ("Area — усреднение", "Lanczos — гладкий", "Nearest — пиксели")
+        ):
+            self.resampling_combo.setItemText(index, tr(text))
+        self.font_preset_combo.setItemText(0, tr("Пользовательский"))
+        for index, preset in enumerate(FONT_PRESETS.values(), start=1):
+            self.font_preset_combo.setItemText(index, tr(preset.title))
+        self.charset_preset_combo.setItemText(0, tr("Пользовательский"))
+        for index, (title, _) in enumerate(CHARSET_PRESETS.values(), start=1):
+            self.charset_preset_combo.setItemText(index, tr(title))
+        self.posterize_combo.setItemText(0, tr("Выкл"))
+
+        self._form_label("mode", self.preset_combo, "Предустановка")
+        self._form_label("mode", self.algorithm_combo, "Алгоритм")
+        self._form_label("mode", self.resampling_combo, "Семплинг")
+        self._form_label("format", self.columns_field, "Ширина")
+        self._form_label("format", self.font_preset_combo, "Пресет шрифта")
+        self._form_label("format", self.font_combo, "Шрифт")
+        self._form_label("format", self.font_size, "Размер")
+        self._form_label("format", self.charset_preset_combo, "Набор")
+        self._form_label("format", self.charset_edit, "Символы")
+        self._form_label("tone", self.brightness_field, "Яркость")
+        self._form_label("tone", self.contrast_field, "Контраст")
+        self._form_label("tone", self.gamma_field, "Гамма")
+        self._form_label("tone", self.smoothing_field, "Сглаживание")
+        self._form_label("tone", self.local_contrast_field, "Лок. контраст")
+        self._form_label("tone", self.sharpness_field, "Детализация")
+        self._form_label("tone", self.posterize_combo, "Постеризация")
+        self._form_label("tone", self.cutoff_field, "Отсечение")
+        self._form_label("dither", self.dither_method_combo, "Метод")
+        self._form_label("dither", self.dither_strength_field, "Сила")
+        self._form_label("edge", self.edge_strength_field, "Сила")
+        self._form_label("edge", self.edge_threshold_field, "Порог")
+
+        self.grid_checkbox.setText(tr("Показывать сетку на оригинале"))
+        self.autocontrast_checkbox.setText(tr("Автоконтраст"))
+        self.invert_checkbox.setText(tr("Инвертировать яркость"))
+        self.font_notice_label.setText(
+            tr("Пропорциональный шрифт: колонки могут быть неровными, сетка приблизительна.")
+        )
+        self.font_notice_label.setAccessibleName(tr("Предупреждение о шрифте"))
+        self.font_preset_combo.setAccessibleName(tr("Пресет шрифта"))
+        self.font_combo.setToolTip(tr("Можно выбрать любой установленный шрифт"))
+        self.font_combo.setAccessibleName(tr("Семейство шрифта"))
+        self.charset_preset_combo.setToolTip(
+            tr("Готовый набор символов, упорядоченный от тёмного к светлому")
+        )
+        self.charset_preset_combo.setAccessibleName(tr("Набор символов"))
+        self.charset_edit.setToolTip(tr("Символы от тёмного к светлому"))
+        self.charset_edit.setAccessibleName(tr("Строка символов"))
+        self.smoothing_field.setToolTip(
+            tr("Билатеральный фильтр: подавляет шум и мелкую текстуру, сохраняя края")
+        )
+        self.local_contrast_field.setToolTip(
+            tr("CLAHE: локально повышает контраст и проявляет детали в тенях")
+        )
+        self.posterize_combo.setToolTip(
+            tr("Число уровней яркости: меньше уровней — проще формы и ровнее заливки")
+        )
+        self.posterize_combo.setAccessibleName(tr("Постеризация"))
+        self.dither_group.setToolTip(
+            tr("Изменение параметра автоматически выбирает алгоритм «Дизеринг»")
+        )
+        self.edge_group.setToolTip(
+            tr("Изменение параметра автоматически выбирает алгоритм «Контуры»")
+        )
+        self._sync_font_preset()
 
     def apply_settings(self, settings: RenderSettings, preset_key: str | None) -> None:
         self._loading_controls = True
@@ -420,6 +490,5 @@ class SettingsPanel(QWidget):
         if QFontInfo(self._ascii_font).fixedPitch():
             character_width = metrics.horizontalAdvance("M")
         else:
-            # A proportional font has no true cell width; use a stable estimate.
             character_width = max(1, metrics.averageCharWidth())
         return character_width / max(1, metrics.lineSpacing())

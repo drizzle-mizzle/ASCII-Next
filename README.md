@@ -1,6 +1,6 @@
 # <img src="src/ascii_live/assets/icon.png" alt="ASCII Live" width="96" valign="middle"> ASCII Live
 
-Cross-platform desktop app for turning images into ASCII art, built with Python, PySide6, and OpenCV.
+Cross-platform desktop editor for images and video with live ASCII preview and flexible processing, built with Python, PySide6, and OpenCV.
 
 [🇷🇺 Русская версия](README.ru.md)
 
@@ -15,7 +15,10 @@ Cross-platform desktop app for turning images into ASCII art, built with Python,
 - ASCII, block, and Braille character sets; custom characters, system fonts, and font presets.
 - Brightness, contrast, gamma, sharpness, and automatic contrast controls.
 - Bilateral smoothing, CLAHE, and posterization with 2–16 levels.
-- Live ASCII preview, sampling grid, source comparison, and cropping.
+- Live ASCII preview, sampling grid, source comparison, cropping, and independent horizontal/vertical squeeze.
+- Animated GIF and common video formats (MP4, MOV, MKV, AVI, WebM, M4V, MPG, MPEG, WMV) with live preview, pause, and resource limits.
+- Video FPS, playback speed, and trim controls with 0.01-second precision; centered ASCII and 5%-step zoom sliders in both previews.
+- English and Russian interfaces, automatic system-language detection, and optional settings persistence.
 - Export to TXT and PNG, or copy the result to the clipboard.
 
 ## Example

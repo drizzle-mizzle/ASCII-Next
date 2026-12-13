@@ -7,6 +7,8 @@ from typing import Any
 
 from PIL import Image
 
+from .i18n import tr
+
 
 class Algorithm(str, Enum):
     CLASSIC = "classic"
@@ -52,11 +54,11 @@ class RenderSettings:
             or not isinstance(self.columns, int)
             or not 1 <= self.columns <= 1000
         ):
-            raise ValueError("Ширина должна быть целым числом от 1 до 1000 символов.")
+            raise ValueError(tr("Ширина должна быть целым числом от 1 до 1000 символов."))
         if len(self.charset) < 2 or len(set(self.charset)) < 2:
-            raise ValueError("Набор должен содержать минимум два разных символа.")
+            raise ValueError(tr("Набор должен содержать минимум два разных символа."))
         if any(ord(char) < 32 or ord(char) == 127 for char in self.charset):
-            raise ValueError("Набор не должен содержать управляющие символы.")
+            raise ValueError(tr("Набор не должен содержать управляющие символы."))
 
         ranges = {
             "brightness": (-1.0, 1.0),
@@ -73,11 +75,11 @@ class RenderSettings:
         for name, (minimum, maximum) in ranges.items():
             value = getattr(self, name)
             if not math.isfinite(value) or not minimum <= value <= maximum:
-                raise ValueError(f"Некорректное значение параметра {name}.")
+                raise ValueError(tr("Некорректное значение параметра {name}.", name=name))
         if not isinstance(self.posterize_levels, int) or (
             self.posterize_levels != 0 and not 2 <= self.posterize_levels <= 16
         ):
-            raise ValueError("Постеризация должна быть выключена или содержать 2–16 уровней.")
+            raise ValueError(tr("Постеризация должна быть выключена или содержать 2–16 уровней."))
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -90,7 +92,7 @@ class RenderSettings:
     @classmethod
     def from_dict(cls, values: dict[str, Any]) -> RenderSettings:
         if not isinstance(values, dict):
-            raise ValueError("Настройки должны быть объектом.")
+            raise ValueError(tr("Настройки должны быть объектом."))
 
         enum_types = {
             "algorithm": Algorithm,

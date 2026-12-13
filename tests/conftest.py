@@ -4,6 +4,16 @@ import os
 
 import pytest
 
+from ascii_live.i18n import set_language
+
+
+@pytest.fixture(autouse=True)
+def default_test_language():
+    set_language("ru")
+    yield
+    set_language("ru")
+
+
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 
