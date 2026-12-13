@@ -2,7 +2,9 @@
 
 Кроссплатформенный конвертер изображений в ASCII-арт на Python, PySide6 и OpenCV.
 
-![Интерфейс ASCII Live](docs/images/ascii-live-window.png)
+![Основной интерфейс ASCII Live](docs/images/ascii-live-interface.jpg)
+
+![Кадрирование и предпросмотр фильтров в ASCII Live](docs/images/ascii-live-crop.jpg)
 
 ## Возможности
 

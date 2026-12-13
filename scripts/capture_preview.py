@@ -77,7 +77,7 @@ def main() -> None:
     time.sleep(0.1)
     application.processEvents()
 
-    screenshot_path = IMAGES / "ascii-live-window.png"
+    screenshot_path = IMAGES / "ascii-live-interface.jpg"
     if not window.grab().save(str(screenshot_path)):
         raise RuntimeError("Could not save application screenshot")
     assert window._result is not None
