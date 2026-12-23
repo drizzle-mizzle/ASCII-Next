@@ -1,12 +1,9 @@
 # <img src="src/ascii_next/assets/icon.png" alt="" width="56" align="middle"> ASCII Next | Advanced ASCII Art Generator
 
-**Превращайте изображения и видео в ASCII-арт.**
-
-[![Проверки кода](https://github.com/drizzle-mizzle/ASCII-Next/actions/workflows/code-style.yml/badge.svg?branch=main)](https://github.com/drizzle-mizzle/ASCII-Next/actions/workflows/code-style.yml)
-
 [English](README.md) | **Русский** <sup><img src=".github/flag-ru.svg" alt="" width="18" height="12" align="middle"></sup>
 
-Кадрируйте изображение, настраивайте яркость и контраст, пробуйте разные наборы символов и сразу смотрите результат. Сохраните отдельный кадр или экспортируйте анимацию в GIF с повтором.
+Превращайте изображения и видео в ASCII-арт.
+Кадрируйте изображение, настраивайте яркость и контраст, пробуйте разные наборы символов и смотрите результат в **реальном времени**.
 
 **[Установить для Windows x64](https://github.com/drizzle-mizzle/ASCII-Next/releases/latest/download/ASCII-Next-Setup-x64.exe)** · [Переносимый EXE](https://github.com/drizzle-mizzle/ASCII-Next/releases/latest/download/ASCII-Next.exe) · [Все релизы](https://github.com/drizzle-mizzle/ASCII-Next/releases) · [Сборка из исходников](#сборка-из-исходников)
 
