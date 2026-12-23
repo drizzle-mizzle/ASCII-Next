@@ -1,12 +1,9 @@
 # <img src="src/ascii_next/assets/icon.png" alt="" width="56" align="middle"> ASCII Next | Advanced ASCII Art Generator
 
-**Turn images and video into ASCII art.**
-
-[![Code quality](https://github.com/drizzle-mizzle/ASCII-Next/actions/workflows/code-style.yml/badge.svg?branch=main)](https://github.com/drizzle-mizzle/ASCII-Next/actions/workflows/code-style.yml)
-
 **English** | [Русский](README.ru.md) <sup><img src=".github/flag-ru.svg" alt="" width="18" height="12" align="middle"></sup>
 
-Crop images, adjust tone and contrast, and try different character sets in a live preview. Save a single frame or export an animation as a looping GIF.
+Turn images and video into ASCII art.
+Crop, adjust tone and contrast, try different character sets in a **live preview**.
 
 **[Install for Windows x64](https://github.com/drizzle-mizzle/ASCII-Next/releases/latest/download/ASCII-Next-Setup-x64.exe)** · [Portable EXE](https://github.com/drizzle-mizzle/ASCII-Next/releases/latest/download/ASCII-Next.exe) · [All releases](https://github.com/drizzle-mizzle/ASCII-Next/releases) · [Build from source](#build-from-source)
 
